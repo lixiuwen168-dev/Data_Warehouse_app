@@ -18,9 +18,9 @@ public class Jwt {
         key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String make(long userId, long roleId, Long employeeId) {
+    public String make(long userId, long roleId, Long employeeId, Long supplierId) {
         return Jwts.builder().subject(String.valueOf(userId)).claim("rid", roleId)
-                .claim("emp", employeeId)
+                .claim("emp", employeeId).claim("sid", supplierId)
                 .expiration(new Date(System.currentTimeMillis() + 8 * 3600_000L))
                 .signWith(key).compact();
     }
@@ -29,8 +29,10 @@ public class Jwt {
         Claims claims = Jwts.parser().verifyWith(key).build()
                 .parseSignedClaims(token).getPayload();
         Number employeeId = claims.get("emp", Number.class);
+        Number supplierId = claims.get("sid", Number.class);
         return new Me(Long.parseLong(claims.getSubject()),
                 claims.get("rid", Number.class).longValue(),
-                employeeId == null ? null : employeeId.longValue());
+                employeeId == null ? null : employeeId.longValue(),
+                supplierId == null ? null : supplierId.longValue());
     }
 }

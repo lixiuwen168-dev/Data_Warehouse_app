@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_preferences.dart';
 import '../../core/ui_feedback.dart';
 import '../home/home_page.dart';
+import 'registration_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -25,6 +27,7 @@ class _LoginPageState extends State<LoginPage> {
         'password': _password.text,
       });
       ApiClient.token = response['token'];
+      ApiClient.roleName = response['role'];
       ApiClient.metadata = await ApiClient.call('GET', '/meta');
       if (mounted) {
         Navigator.pushReplacement(
@@ -51,7 +54,8 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('Warehouse Purchasing - Sign in'),
+          title: Text(
+              '${AppPreferences.text('Warehouse')} - ${AppPreferences.text('Login')}'),
         ),
         body: Center(
           child: SizedBox(
@@ -93,7 +97,17 @@ class _LoginPageState extends State<LoginPage> {
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Login'),
+                        : Text(AppPreferences.text('Login')),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const RegistrationPage()),
+                            ),
+                    child: const Text('Create account'),
                   ),
                 ],
               ),

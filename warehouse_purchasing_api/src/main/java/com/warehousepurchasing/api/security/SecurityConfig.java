@@ -17,6 +17,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -34,7 +35,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, Jwt jwt) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Jwt jwt, JdbcTemplate jdbc) throws Exception {
         http.csrf(csrf -> csrf.disable()).cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**", "/api/test").permitAll()
@@ -42,7 +43,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
                         (request, response, exception) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
-                .addFilterBefore(new JwtFilter(jwt), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtFilter(jwt,jdbc), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
@@ -59,9 +60,11 @@ public class SecurityConfig {
 
     static class JwtFilter extends OncePerRequestFilter {
         private final Jwt jwt;
+        private final JdbcTemplate jdbc;
 
-        JwtFilter(Jwt jwt) {
+        JwtFilter(Jwt jwt,JdbcTemplate jdbc) {
             this.jwt = jwt;
+            this.jdbc=jdbc;
         }
 
         @Override
@@ -70,9 +73,15 @@ public class SecurityConfig {
             String authorization = request.getHeader("Authorization");
             if (authorization != null && authorization.startsWith("Bearer ")) {
                 try {
-                    Me principal = jwt.parse(authorization.substring(7));
-                    SecurityContextHolder.getContext().setAuthentication(
-                            new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+                    Me token = jwt.parse(authorization.substring(7));
+                    var rows=jdbc.queryForList("SELECT status,role_id,employee_id,supplier_id FROM users WHERE user_id=?",token.userId());
+                    if(!rows.isEmpty()&&"Active".equals(rows.get(0).get("status"))&&rows.get(0).get("role_id")!=null) {
+                        var row=rows.get(0);
+                        Me principal=new Me(token.userId(),((Number)row.get("role_id")).longValue(),
+                                row.get("employee_id")==null?null:((Number)row.get("employee_id")).longValue(),
+                                row.get("supplier_id")==null?null:((Number)row.get("supplier_id")).longValue());
+                        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+                    }
                 } catch (Exception ignored) {
                     // Invalid or expired token stays unauthenticated and receives 401.
                 }

@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
+import '../../core/app_preferences.dart';
+import '../../core/ui_feedback.dart';
 import '../auth/login_page.dart';
 import '../entities/entity_list_page.dart';
+import '../entities/entity_form_page.dart';
+import '../account/profile_page.dart';
+import '../admin/admin_accounts_page.dart';
+import '../admin/permission_matrix_page.dart';
+import '../admin/audit_log_page.dart';
+import '../reports/reports_page.dart';
+import '../inventory/stock_tools_page.dart';
+import '../admin/import_page.dart';
+import '../admin/settings_page.dart';
 
 class HomePage extends StatefulWidget {
   final String user;
@@ -20,6 +31,7 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, dynamic>> _suppliers = [];
   bool _loading = true;
   String? _error;
+  Map<String, dynamic> _summary = {};
 
   @override
   void initState() {
@@ -29,8 +41,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<List<Map<String, dynamic>>> _loadRows(String entity) async {
     if (!ApiClient.can(entity, 'r')) return [];
-    final result = await ApiClient.call('GET', '/$entity') as List;
-    return result.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+    return ApiClient.listRows('/$entity?page=0&size=200');
   }
 
   Future<void> _refresh() async {
@@ -47,14 +58,16 @@ class _HomePageState extends State<HomePage> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         _loadRows('items'),
         _loadRows('purchase_orders'),
         _loadRows('suppliers'),
+        ApiClient.call('GET', '/dashboard'),
       ]);
-      _items = results[0];
-      _orders = results[1];
-      _suppliers = results[2];
+      _items = List<Map<String, dynamic>>.from(results[0] as List);
+      _orders = List<Map<String, dynamic>>.from(results[1] as List);
+      _suppliers = List<Map<String, dynamic>>.from(results[2] as List);
+      _summary = Map<String, dynamic>.from(results[3] as Map);
     } catch (error) {
       _error = '$error';
     } finally {
@@ -69,7 +82,8 @@ class _HomePageState extends State<HomePage> {
       }).toList();
 
   List<Map<String, dynamic>> get _openOrders => _orders.where((order) {
-        return !['Received', 'Cancelled'].contains(order['status']);
+        return ['Pending Approval', 'Approved', 'Ordered', 'Partially Received']
+            .contains(order['status']);
       }).toList();
 
   List<Map<String, dynamic>> get _recentOrders {
@@ -85,8 +99,31 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _addProduct() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const EntityFormPage('items', null)),
+    );
+    if (saved == true && mounted) await _refresh();
+  }
+
+  Future<void> _suggestReorder() async {
+    try {
+      final result =
+          await ApiClient.call('POST', '/orders/suggest-reorder', {}) as List;
+      if (!mounted) return;
+      if (mounted) {
+        showToast(context, 'Created ${result.length} draft order(s)');
+      }
+      await _refresh();
+    } catch (error) {
+      if (mounted) showToast(context, error);
+    }
+  }
+
   void _logout() {
     ApiClient.token = null;
+    ApiClient.roleName = null;
     ApiClient.metadata = {};
     Navigator.pushAndRemoveUntil(
       context,
@@ -103,14 +140,102 @@ class _HomePageState extends State<HomePage> {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF5F6FA),
-        title: const Text(
-          'Warehouse',
+        title: Text(
+          AppPreferences.text('Warehouse'),
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          if (ApiClient.can('items', 'c'))
+            IconButton(
+              tooltip: 'Add product',
+              onPressed: _addProduct,
+              icon: const Icon(Icons.add_box_outlined),
+            ),
+          IconButton(
+            tooltip: 'My profile',
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const ProfilePage())),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+          if (ApiClient.roleName == 'Admin')
+            PopupMenuButton<String>(
+              tooltip: 'Administration',
+              onSelected: (value) {
+                final page = switch (value) {
+                  'accounts' => const AdminAccountsPage(),
+                  'permissions' => const PermissionMatrixPage(),
+                  'import' => const ImportPage(),
+                  'audit' => const AuditLogPage(),
+                  'reports' => const ReportsPage(),
+                  'settings' => const SettingsPage(),
+                  _ => const StockToolsPage(),
+                };
+                Navigator.push(
+                    context, MaterialPageRoute(builder: (_) => page));
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                    value: 'accounts', child: Text('Account approvals')),
+                PopupMenuItem(
+                    value: 'permissions', child: Text('Permission matrix')),
+                PopupMenuItem(value: 'audit', child: Text('Audit log')),
+                PopupMenuItem(value: 'reports', child: Text('Reports')),
+                PopupMenuItem(value: 'stock', child: Text('Stock tools')),
+                PopupMenuItem(value: 'import', child: Text('CSV import')),
+                PopupMenuItem(
+                    value: 'settings', child: Text('Purchasing settings')),
+              ],
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+            ),
+          if (ApiClient.roleName == 'Auditor')
+            IconButton(
+                tooltip: 'Audit log',
+                icon: const Icon(Icons.manage_search),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const AuditLogPage()))),
+          if (ApiClient.roleName == 'Approver' ||
+              ApiClient.roleName == 'Purchasing Manager')
+            Badge(
+                isLabelVisible:
+                    (_summary['awaiting_approval'] as num? ?? 0) > 0,
+                label: Text('${_summary['awaiting_approval'] ?? 0}'),
+                child: IconButton(
+                    tooltip: 'Awaiting approval',
+                    icon: const Icon(Icons.approval_outlined),
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const EntityListPage(
+                                'purchase_orders',
+                                initialStatus: 'Pending Approval'))))),
+          if (['Admin', 'Warehouse Manager', 'Warehouse Clerk']
+              .contains(ApiClient.roleName))
+            IconButton(
+                tooltip: 'Stock tools',
+                icon: const Icon(Icons.inventory_outlined),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const StockToolsPage()))),
+          if (['Admin', 'Purchasing Manager', 'Auditor']
+              .contains(ApiClient.roleName))
+            IconButton(
+                tooltip: 'Reports',
+                icon: const Icon(Icons.bar_chart),
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const ReportsPage()))),
+          if (ApiClient.can('purchase_orders', 'c'))
+            IconButton(
+                tooltip: 'Suggest reorder',
+                icon: const Icon(Icons.shopping_cart_checkout),
+                onPressed: _suggestReorder),
+          IconButton(
+              tooltip: 'Toggle dark mode',
+              onPressed: AppPreferences.toggleTheme,
+              icon: const Icon(Icons.dark_mode_outlined)),
+          IconButton(
+              tooltip: 'English / Khmer',
+              onPressed: AppPreferences.toggleLocale,
+              icon: const Icon(Icons.language)),
           IconButton(
             tooltip: 'Refresh dashboard',
             onPressed: _loading ? null : _refresh,
@@ -157,12 +282,15 @@ class _HomePageState extends State<HomePage> {
             _sectionTitle(
               'Low stock',
               subtitle: 'Items at or below their reorder level',
-              trailing: TextButton(
-                onPressed: ApiClient.can('items', 'r')
-                    ? () => _openEntity('items')
-                    : null,
-                child: const Text('Inventory'),
-              ),
+              trailing: Badge(
+                  isLabelVisible: (_summary['low_stock'] as num? ?? 0) > 0,
+                  label: Text('${_summary['low_stock'] ?? 0}'),
+                  child: TextButton(
+                    onPressed: ApiClient.can('items', 'r')
+                        ? () => _openEntity('items')
+                        : null,
+                    child: Text(AppPreferences.text('Products')),
+                  )),
             ),
             const SizedBox(height: 12),
             _lowStockSection(),
@@ -266,20 +394,18 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  AppPreferences.text(title),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1D2433),
                   ),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
                   Text(
-                    subtitle,
+                    AppPreferences.text(subtitle),
                     style: const TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF7B8496),
                     ),
                   ),
                 ],
@@ -301,14 +427,14 @@ class _HomePageState extends State<HomePage> {
       ),
       _Metric(
         label: 'Low stock',
-        value: _loading ? '—' : '${_lowStockItems.length}',
+        value: _loading ? '—' : '${_summary['low_stock'] ?? 0}',
         icon: Icons.warning_amber_rounded,
         color: const Color(0xFFE69A35),
         onTap: ApiClient.can('items', 'r') ? () => _openEntity('items') : null,
       ),
       _Metric(
         label: 'Open orders',
-        value: _loading ? '—' : '${_openOrders.length}',
+        value: _loading ? '—' : '${_summary['open_orders'] ?? 0}',
         icon: Icons.receipt_long_outlined,
         color: const Color(0xFF2A9D8F),
         onTap: ApiClient.can('purchase_orders', 'r')
@@ -324,6 +450,26 @@ class _HomePageState extends State<HomePage> {
             ? () => _openEntity('suppliers')
             : null,
       ),
+      _Metric(
+          label: 'Awaiting approval',
+          value: '${_summary['awaiting_approval'] ?? 0}',
+          icon: Icons.pending_actions,
+          color: const Color(0xFFE69A35)),
+      _Metric(
+          label: 'Overdue deliveries',
+          value: '${_summary['overdue_deliveries'] ?? 0}',
+          icon: Icons.event_busy_outlined,
+          color: const Color(0xFFE05A5A)),
+      _Metric(
+          label: 'Stock value',
+          value: '${_summary['stock_value'] ?? 0}',
+          icon: Icons.payments_outlined,
+          color: const Color(0xFF2A9D8F)),
+      _Metric(
+          label: 'Spend this month',
+          value: '${_summary['spend_month'] ?? 0}',
+          icon: Icons.trending_up,
+          color: const Color(0xFF8A5BC7)),
     ];
 
     return LayoutBuilder(
@@ -352,7 +498,7 @@ class _HomePageState extends State<HomePage> {
         child: Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: const Color(0xFFE9ECF2)),
           ),
@@ -374,21 +520,21 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text(
                     metric.value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 25,
                       height: 1,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF20283A),
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    metric.label,
+                    AppPreferences.text(metric.label),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF727C8F),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -418,7 +564,7 @@ class _HomePageState extends State<HomePage> {
             avatar: Icon(_entityIcon(entity), size: 18),
             label: Text(_label(entity)),
             onPressed: () => _openEntity(entity),
-            backgroundColor: Colors.white,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             side: const BorderSide(color: Color(0xFFE5E8EF)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -469,7 +615,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _recentOrdersSection() {
     if (!ApiClient.can('purchase_orders', 'r')) {
-      return _emptyCard('Purchase order access is not available for this role.');
+      return _emptyCard(
+          'Purchase order access is not available for this role.');
     }
     if (_loading) return _loadingCard();
     final orders = _recentOrders;
@@ -525,7 +672,7 @@ class _HomePageState extends State<HomePage> {
   Widget _surfaceCard(Widget child) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFE9ECF2)),
         ),
@@ -539,7 +686,8 @@ class _HomePageState extends State<HomePage> {
             child: Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFF727C8F)),
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
         ),
@@ -554,7 +702,8 @@ class _HomePageState extends State<HomePage> {
 
   Widget _errorCard(String message) => _surfaceCard(
         ListTile(
-          leading: const Icon(Icons.cloud_off_outlined, color: Colors.redAccent),
+          leading:
+              const Icon(Icons.cloud_off_outlined, color: Colors.redAccent),
           title: const Text('Dashboard data could not be loaded'),
           subtitle: Text(message),
           trailing: IconButton(
@@ -588,12 +737,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  String _label(String entity) => entity
-      .split('_')
-      .map((part) => part.isEmpty
-          ? part
-          : '${part[0].toUpperCase()}${part.substring(1)}')
-      .join(' ');
+  String _label(String entity) {
+    if (entity == 'items') return AppPreferences.text('Products');
+    return AppPreferences.text(entity
+        .split('_')
+        .map((part) => part.isEmpty
+            ? part
+            : '${part[0].toUpperCase()}${part.substring(1)}')
+        .join(' '));
+  }
 
   IconData _entityIcon(String entity) => switch (entity) {
         'items' => Icons.inventory_2_outlined,

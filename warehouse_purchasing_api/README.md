@@ -17,7 +17,6 @@ src/
     resources/
       application.properties
       schema.sql
-      seed.sql
   test/java/com/warehousepurchasing/api/
     WarehouseApplicationTests.java
 ```
@@ -39,6 +38,8 @@ $env:DB_PASSWORD = 'your-postgres-password'
 .\gradlew.bat bootRun
 ```
 
-The application initializes tables from `src/main/resources/schema.sql`. A new database is populated with demonstration records, roles, permissions, and users from `seed.sql` and the demo seeder.
+The application initializes and upgrades tables from `src/main/resources/schema.sql`. A new database is populated with demonstration categories, suppliers, employees, nine roles, permissions, and demo users. Each user's password is the username plus `123` (for example, `warehouse_manager` / `warehouse_manager123`).
+
+If the database already contains users with plain-text `password_hash` values, startup converts them to BCrypt so the same passwords work with the login API. New accounts remain Pending until an Admin assigns a role.
 
 The API listens on port 8081 by default. For the Flutter client, point `API` at this server. Use `10.0.2.2` from an Android emulator and the computer's LAN address from a physical phone.

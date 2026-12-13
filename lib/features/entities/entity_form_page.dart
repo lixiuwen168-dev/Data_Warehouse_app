@@ -22,8 +22,14 @@ class _EntityFormPageState extends State<EntityFormPage> {
   bool saving = false;
 
   bool get editing => widget.row != null;
+  bool get supplierDateOnly =>
+      editing &&
+      ApiClient.roleName == 'Supplier' &&
+      widget.entity == 'purchase_orders';
   bool _readOnly(String column) =>
-      editing && (metadata['ro'] as List).contains(column);
+      editing &&
+      ((metadata['ro'] as List).contains(column) ||
+          (supplierDateOnly && column != 'expected_date'));
 
   @override
   void initState() {
@@ -33,7 +39,9 @@ class _EntityFormPageState extends State<EntityFormPage> {
       final value = widget.row?[column];
       values[column] = value;
       controllers[column] = TextEditingController(
-        text: field['kind'] == 'password' ? '' : '${value ?? ''}',
+        text: field['kind'] == 'password'
+            ? ''
+            : '${value ?? (widget.entity == 'items' && column == 'stock_qty' ? 0 : '')}',
       );
     }
     _loadLookups();
@@ -101,7 +109,7 @@ class _EntityFormPageState extends State<EntityFormPage> {
       );
       if (mounted) Navigator.pop(context, true);
     } on FormatException {
-      showToast(context, 'Please enter valid numbers');
+      if (mounted) showToast(context, 'Please enter valid numbers');
     } catch (error) {
       if (mounted) showToast(context, error);
     } finally {
@@ -118,7 +126,8 @@ class _EntityFormPageState extends State<EntityFormPage> {
       final List<DropdownMenuItem<dynamic>> options = kind == 'select'
           ? [
               for (final entry in lookups[field['ref']]!.entries)
-                DropdownMenuItem(value: entry.key, child: Text('${entry.value}')),
+                DropdownMenuItem(
+                    value: entry.key, child: Text('${entry.value}')),
             ]
           : [
               for (final option in field['options'])
@@ -182,7 +191,8 @@ class _EntityFormPageState extends State<EntityFormPage> {
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
       decoration: InputDecoration(
-        labelText: label + (kind == 'password' && editing ? ' (blank = keep)' : ''),
+        labelText:
+            label + (kind == 'password' && editing ? ' (blank = keep)' : ''),
       ),
     );
   }
@@ -200,7 +210,8 @@ class _EntityFormPageState extends State<EntityFormPage> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   for (final field in metadata['fields'])
-                    _field(field.cast<String, dynamic>()),
+                    if (!supplierDateOnly || field['c'] == 'expected_date')
+                      _field(field.cast<String, dynamic>()),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: saving ? null : _save,
