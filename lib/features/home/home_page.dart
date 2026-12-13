@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'widgets/home_header.dart';
+import 'widgets/home_overview_grid.dart';
+import 'widgets/home_section_title.dart';
+
 import '../../core/api_client.dart';
 import '../../core/app_preferences.dart';
 import '../../core/ui_feedback.dart';
@@ -127,6 +131,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final compactAppBar = MediaQuery.sizeOf(context).width < 900;
     final readableEntities = [
       for (final entity in (ApiClient.metadata['entities'] as List? ?? []))
         if (ApiClient.can(entity['name'], 'r')) entity['name'] as String,
@@ -139,402 +144,381 @@ class _HomePageState extends State<HomePage> {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (ApiClient.can('items', 'c'))
-            IconButton(
-              tooltip: 'Add product',
-              onPressed: _addProduct,
-              icon: const Icon(Icons.add_box_outlined),
-            ),
-          IconButton(
-            tooltip: 'My profile',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const ProfilePage())),
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          if (ApiClient.roleName == 'Admin')
+          if (compactAppBar) ...[
+            if (ApiClient.can('items', 'c'))
+              IconButton(
+                tooltip: 'Add product',
+                onPressed: _addProduct,
+                icon: const Icon(Icons.add_box_outlined),
+              ),
             PopupMenuButton<String>(
-              tooltip: 'Administration',
-              onSelected: (value) {
-                final page = switch (value) {
-                  'accounts' => const AdminAccountsPage(),
-                  'permissions' => const PermissionMatrixPage(),
-                  'import' => const ImportPage(),
-                  'audit' => const AuditLogPage(),
-                  'reports' => const ReportsPage(),
-                  'settings' => const SettingsPage(),
-                  _ => const StockToolsPage(),
-                };
-                Navigator.push(
-                    context, MaterialPageRoute(builder: (_) => page));
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                    value: 'accounts', child: Text('Account approvals')),
-                PopupMenuItem(
-                    value: 'permissions', child: Text('Permission matrix')),
-                PopupMenuItem(value: 'audit', child: Text('Audit log')),
-                PopupMenuItem(value: 'reports', child: Text('Reports')),
-                PopupMenuItem(value: 'stock', child: Text('Stock tools')),
-                PopupMenuItem(value: 'import', child: Text('CSV import')),
-                PopupMenuItem(
-                    value: 'settings', child: Text('Purchasing settings')),
-              ],
-              icon: const Icon(Icons.admin_panel_settings_outlined),
+              tooltip: 'More actions',
+              icon: const Icon(Icons.more_vert),
+              itemBuilder: (_) => _compactMenuItems(),
+              onSelected: _onCompactMenuSelected,
             ),
-          if (ApiClient.roleName == 'Auditor')
+          ] else ...[
+            if (ApiClient.can('items', 'c'))
+              IconButton(
+                tooltip: 'Add product',
+                onPressed: _addProduct,
+                icon: const Icon(Icons.add_box_outlined),
+              ),
             IconButton(
-                tooltip: 'Audit log',
-                icon: const Icon(Icons.manage_search),
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AuditLogPage()))),
-          if (ApiClient.roleName == 'Approver' ||
-              ApiClient.roleName == 'Purchasing Manager')
-            Badge(
-                isLabelVisible:
-                    (_summary['awaiting_approval'] as num? ?? 0) > 0,
-                label: Text('${_summary['awaiting_approval'] ?? 0}'),
-                child: IconButton(
-                    tooltip: 'Awaiting approval',
-                    icon: const Icon(Icons.approval_outlined),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const EntityListPage(
-                                'purchase_orders',
-                                initialStatus: 'Pending Approval'))))),
-          if (['Admin', 'Warehouse Manager', 'Warehouse Clerk']
-              .contains(ApiClient.roleName))
+              tooltip: 'My profile',
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ProfilePage())),
+              icon: const Icon(Icons.account_circle_outlined),
+            ),
+            if (ApiClient.roleName == 'Admin')
+              PopupMenuButton<String>(
+                tooltip: 'Administration',
+                onSelected: (value) {
+                  final page = switch (value) {
+                    'accounts' => const AdminAccountsPage(),
+                    'permissions' => const PermissionMatrixPage(),
+                    'import' => const ImportPage(),
+                    'audit' => const AuditLogPage(),
+                    'reports' => const ReportsPage(),
+                    'settings' => const SettingsPage(),
+                    _ => const StockToolsPage(),
+                  };
+                  Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => page));
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                      value: 'accounts', child: Text('Account approvals')),
+                  PopupMenuItem(
+                      value: 'permissions', child: Text('Permission matrix')),
+                  PopupMenuItem(value: 'audit', child: Text('Audit log')),
+                  PopupMenuItem(value: 'reports', child: Text('Reports')),
+                  PopupMenuItem(value: 'stock', child: Text('Stock tools')),
+                  PopupMenuItem(value: 'import', child: Text('CSV import')),
+                  PopupMenuItem(
+                      value: 'settings', child: Text('Purchasing settings')),
+                ],
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+              ),
+            if (ApiClient.roleName == 'Auditor')
+              IconButton(
+                  tooltip: 'Audit log',
+                  icon: const Icon(Icons.manage_search),
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const AuditLogPage()))),
+            if (ApiClient.roleName == 'Approver' ||
+                ApiClient.roleName == 'Purchasing Manager')
+              Badge(
+                  isLabelVisible:
+                      (_summary['awaiting_approval'] as num? ?? 0) > 0,
+                  label: Text('${_summary['awaiting_approval'] ?? 0}'),
+                  child: IconButton(
+                      tooltip: 'Awaiting approval',
+                      icon: const Icon(Icons.approval_outlined),
+                      onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const EntityListPage(
+                                  'purchase_orders',
+                                  initialStatus: 'Pending Approval'))))),
+            if (['Admin', 'Warehouse Manager', 'Warehouse Clerk']
+                .contains(ApiClient.roleName))
+              IconButton(
+                  tooltip: 'Stock tools',
+                  icon: const Icon(Icons.inventory_outlined),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const StockToolsPage()))),
+            if (['Admin', 'Purchasing Manager', 'Auditor']
+                .contains(ApiClient.roleName))
+              IconButton(
+                  tooltip: 'Reports',
+                  icon: const Icon(Icons.bar_chart),
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ReportsPage()))),
+            if (ApiClient.can('purchase_orders', 'c'))
+              IconButton(
+                  tooltip: 'Suggest reorder',
+                  icon: const Icon(Icons.shopping_cart_checkout),
+                  onPressed: _suggestReorder),
             IconButton(
-                tooltip: 'Stock tools',
-                icon: const Icon(Icons.inventory_outlined),
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const StockToolsPage()))),
-          if (['Admin', 'Purchasing Manager', 'Auditor']
-              .contains(ApiClient.roleName))
+                tooltip: 'Toggle dark mode',
+                onPressed: AppPreferences.toggleTheme,
+                icon: const Icon(Icons.dark_mode_outlined)),
             IconButton(
-                tooltip: 'Reports',
-                icon: const Icon(Icons.bar_chart),
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ReportsPage()))),
-          if (ApiClient.can('purchase_orders', 'c'))
+                tooltip: 'English / Khmer',
+                onPressed: AppPreferences.toggleLocale,
+                icon: const Icon(Icons.language)),
             IconButton(
-                tooltip: 'Suggest reorder',
-                icon: const Icon(Icons.shopping_cart_checkout),
-                onPressed: _suggestReorder),
-          IconButton(
-              tooltip: 'Toggle dark mode',
-              onPressed: AppPreferences.toggleTheme,
-              icon: const Icon(Icons.dark_mode_outlined)),
-          IconButton(
-              tooltip: 'English / Khmer',
-              onPressed: AppPreferences.toggleLocale,
-              icon: const Icon(Icons.language)),
-          IconButton(
-            tooltip: 'Refresh dashboard',
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: _logout,
-            icon: const Icon(Icons.logout_rounded),
-          ),
-          const SizedBox(width: 8),
+              tooltip: 'Refresh dashboard',
+              onPressed: _loading ? null : _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: _logout,
+              icon: const Icon(Icons.logout_rounded),
+            ),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          children: [
-            _welcomeCard(),
-            const SizedBox(height: 20),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              _errorCard(_error!),
-            ],
-            const SizedBox(height: 16),
-            _sectionTitle('Overview', subtitle: 'Your warehouse at a glance'),
-            const SizedBox(height: 12),
-            _overviewGrid(),
-            const SizedBox(height: 24),
-            _sectionTitle(
-              'Quick access',
-              subtitle: 'Open a workspace',
-              trailing: readableEntities.length > 4
-                  ? TextButton(
-                      onPressed: () => _showAllEntities(readableEntities),
-                      child: const Text('See all'),
-                    )
-                  : null,
+      body: _dashboardBody(readableEntities),
+    );
+  }
+
+  List<PopupMenuEntry<String>> _compactMenuItems() {
+    final entries = <PopupMenuEntry<String>>[
+      const PopupMenuItem(value: 'profile', child: Text('My profile')),
+    ];
+    if (ApiClient.roleName == 'Admin') {
+      entries.addAll(const [
+        PopupMenuDivider(),
+        PopupMenuItem(value: 'accounts', child: Text('Account approvals')),
+        PopupMenuItem(value: 'permissions', child: Text('Permission matrix')),
+        PopupMenuItem(value: 'audit', child: Text('Audit log')),
+        PopupMenuItem(value: 'reports', child: Text('Reports')),
+        PopupMenuItem(value: 'stock', child: Text('Stock tools')),
+        PopupMenuItem(value: 'import', child: Text('CSV import')),
+        PopupMenuItem(value: 'settings', child: Text('Purchasing settings')),
+      ]);
+    } else {
+      if (ApiClient.roleName == 'Auditor') {
+        entries
+            .add(const PopupMenuItem(value: 'audit', child: Text('Audit log')));
+      }
+      if (['Approver', 'Purchasing Manager'].contains(ApiClient.roleName)) {
+        entries.add(PopupMenuItem(
+          value: 'approval',
+          child:
+              Text('Awaiting approval (${_summary['awaiting_approval'] ?? 0})'),
+        ));
+      }
+      if (['Warehouse Manager', 'Warehouse Clerk']
+          .contains(ApiClient.roleName)) {
+        entries.add(
+            const PopupMenuItem(value: 'stock', child: Text('Stock tools')));
+      }
+      if (['Purchasing Manager', 'Auditor'].contains(ApiClient.roleName)) {
+        entries
+            .add(const PopupMenuItem(value: 'reports', child: Text('Reports')));
+      }
+    }
+    if (ApiClient.can('purchase_orders', 'c')) {
+      entries.add(const PopupMenuItem(
+          value: 'reorder', child: Text('Suggest reorder')));
+    }
+    entries.addAll(const [
+      PopupMenuDivider(),
+      PopupMenuItem(value: 'theme', child: Text('Toggle dark mode')),
+      PopupMenuItem(value: 'language', child: Text('English / Khmer')),
+      PopupMenuItem(value: 'refresh', child: Text('Refresh dashboard')),
+      PopupMenuItem(value: 'logout', child: Text('Sign out')),
+    ]);
+    return entries;
+  }
+
+  void _onCompactMenuSelected(String action) {
+    final page = switch (action) {
+      'profile' => const ProfilePage(),
+      'accounts' => const AdminAccountsPage(),
+      'permissions' => const PermissionMatrixPage(),
+      'audit' => const AuditLogPage(),
+      'reports' => const ReportsPage(),
+      'stock' => const StockToolsPage(),
+      'import' => const ImportPage(),
+      'settings' => const SettingsPage(),
+      'approval' => const EntityListPage('purchase_orders',
+          initialStatus: 'Pending Approval'),
+      _ => null,
+    };
+    if (page != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      return;
+    }
+    switch (action) {
+      case 'reorder':
+        _suggestReorder();
+      case 'theme':
+        AppPreferences.toggleTheme();
+      case 'language':
+        AppPreferences.toggleLocale();
+      case 'refresh':
+        if (!_loading) _refresh();
+      case 'logout':
+        _logout();
+    }
+  }
+
+  Widget _dashboardBody(List<String> readableEntities) => LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 1100;
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1440),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        HomeHeader(user: widget.user, role: widget.role),
+                        const SizedBox(height: 20),
+                        if (_loading) const LinearProgressIndicator(),
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          _errorCard(_error!),
+                        ],
+                        const SizedBox(height: 16),
+                        HomeSectionTitle(
+                          'Overview',
+                          subtitle: 'Your warehouse at a glance',
+                        ),
+                        const SizedBox(height: 12),
+                        _buildOverviewGrid(),
+                        const SizedBox(height: 24),
+                        HomeSectionTitle(
+                          'Quick access',
+                          subtitle: 'Open a workspace',
+                          trailing: readableEntities.length > 4
+                              ? TextButton(
+                                  onPressed: () =>
+                                      _showAllEntities(readableEntities),
+                                  child: const Text('See all'),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        _quickAccess(readableEntities),
+                        const SizedBox(height: 24),
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: _lowStockPanel()),
+                              const SizedBox(width: 20),
+                              Expanded(child: _recentOrdersPanel()),
+                            ],
+                          )
+                        else ...[
+                          _lowStockPanel(),
+                          const SizedBox(height: 24),
+                          _recentOrdersPanel(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            _quickAccess(readableEntities),
-            const SizedBox(height: 24),
-            _sectionTitle(
-              'Low stock',
-              subtitle: 'Items at or below their reorder level',
-              trailing: Badge(
-                  isLabelVisible: (_summary['low_stock'] as num? ?? 0) > 0,
-                  label: Text('${_summary['low_stock'] ?? 0}'),
-                  child: TextButton(
-                    onPressed: ApiClient.can('items', 'r')
-                        ? () => _openEntity('items')
-                        : null,
-                    child: Text(AppPreferences.text('Products')),
-                  )),
-            ),
-            const SizedBox(height: 12),
-            _lowStockSection(),
-            const SizedBox(height: 24),
-            _sectionTitle(
-              'Recent purchase orders',
-              subtitle: 'Latest activity',
-              trailing: TextButton(
-                onPressed: ApiClient.can('purchase_orders', 'r')
-                    ? () => _openEntity('purchase_orders')
+          );
+        },
+      );
+
+  Widget _lowStockPanel() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeSectionTitle(
+            'Low stock',
+            subtitle: 'Items at or below their reorder level',
+            trailing: Badge(
+              isLabelVisible: (_summary['low_stock'] as num? ?? 0) > 0,
+              label: Text('${_summary['low_stock'] ?? 0}'),
+              child: TextButton(
+                onPressed: ApiClient.can('items', 'r')
+                    ? () => _openEntity('items')
                     : null,
-                child: const Text('View all'),
+                child: Text(AppPreferences.text('Products')),
               ),
             ),
-            const SizedBox(height: 12),
-            _recentOrdersSection(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _welcomeCard() {
-    final firstName = widget.user.trim().split(RegExp(r'\s+')).first;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF273A8A), Color(0xFF5969D8)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF3949AB).withValues(alpha: 0.2),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Welcome back, $firstName',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Here is what is happening in your warehouse today.',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.82),
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  child: Text(
-                    widget.role,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Icon(
-            Icons.inventory_2_rounded,
-            color: Colors.white,
-            size: 58,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String title, {String? subtitle, Widget? trailing}) =>
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppPreferences.text(title),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    AppPreferences.text(subtitle),
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (trailing != null) trailing,
+          const SizedBox(height: 12),
+          _lowStockSection(),
         ],
       );
 
-  Widget _overviewGrid() {
-    final metrics = [
-      _Metric(
-        label: 'Inventory items',
-        value: _loading ? '—' : '${_items.length}',
-        icon: Icons.inventory_2_outlined,
-        color: const Color(0xFF5265CF),
-        onTap: ApiClient.can('items', 'r') ? () => _openEntity('items') : null,
-      ),
-      _Metric(
-        label: 'Low stock',
-        value: _loading ? '—' : '${_summary['low_stock'] ?? 0}',
-        icon: Icons.warning_amber_rounded,
-        color: const Color(0xFFE69A35),
-        onTap: ApiClient.can('items', 'r') ? () => _openEntity('items') : null,
-      ),
-      _Metric(
-        label: 'Open orders',
-        value: _loading ? '—' : '${_summary['open_orders'] ?? 0}',
-        icon: Icons.receipt_long_outlined,
-        color: const Color(0xFF2A9D8F),
-        onTap: ApiClient.can('purchase_orders', 'r')
-            ? () => _openEntity('purchase_orders')
-            : null,
-      ),
-      _Metric(
-        label: 'Suppliers',
-        value: _loading ? '—' : '${_suppliers.length}',
-        icon: Icons.local_shipping_outlined,
-        color: const Color(0xFF8A5BC7),
-        onTap: ApiClient.can('suppliers', 'r')
-            ? () => _openEntity('suppliers')
-            : null,
-      ),
-      _Metric(
-          label: 'Awaiting approval',
-          value: '${_summary['awaiting_approval'] ?? 0}',
-          icon: Icons.pending_actions,
-          color: const Color(0xFFE69A35)),
-      _Metric(
-          label: 'Overdue deliveries',
-          value: '${_summary['overdue_deliveries'] ?? 0}',
-          icon: Icons.event_busy_outlined,
-          color: const Color(0xFFE05A5A)),
-      _Metric(
-          label: 'Stock value',
-          value: '${_summary['stock_value'] ?? 0}',
-          icon: Icons.payments_outlined,
-          color: const Color(0xFF2A9D8F)),
-      _Metric(
-          label: 'Spend this month',
-          value: '${_summary['spend_month'] ?? 0}',
-          icon: Icons.trending_up,
-          color: const Color(0xFF8A5BC7)),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 900
-            ? 4
-            : constraints.maxWidth >= 560
-                ? 4
-                : 2;
-        return GridView.count(
-          crossAxisCount: columns,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: constraints.maxWidth < 380 ? 1.35 : 1.55,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [for (final metric in metrics) _metricCard(metric)],
-        );
-      },
-    );
-  }
-
-  Widget _metricCard(_Metric metric) => InkWell(
-        onTap: metric.onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE9ECF2)),
+  Widget _recentOrdersPanel() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeSectionTitle(
+            'Recent purchase orders',
+            subtitle: 'Latest activity',
+            trailing: TextButton(
+              onPressed: ApiClient.can('purchase_orders', 'r')
+                  ? () => _openEntity('purchase_orders')
+                  : null,
+              child: const Text('View all'),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: metric.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(metric.icon, color: metric.color, size: 21),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    metric.value,
-                    style: TextStyle(
-                      fontSize: 25,
-                      height: 1,
-                      fontWeight: FontWeight.w800,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    AppPreferences.text(metric.label),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          const SizedBox(height: 12),
+          _recentOrdersSection(),
+        ],
+      );
+
+  Widget _buildOverviewGrid() => HomeOverviewGrid(
+        metrics: [
+          OverviewMetric(
+            label: 'Inventory items',
+            value: _loading ? '—' : '${_items.length}',
+            icon: Icons.inventory_2_outlined,
+            color: const Color(0xFF5265CF),
+            onTap:
+                ApiClient.can('items', 'r') ? () => _openEntity('items') : null,
           ),
-        ),
+          OverviewMetric(
+            label: 'Low stock',
+            value: _loading ? '—' : '${_summary['low_stock'] ?? 0}',
+            icon: Icons.warning_amber_rounded,
+            color: const Color(0xFFE69A35),
+            onTap:
+                ApiClient.can('items', 'r') ? () => _openEntity('items') : null,
+          ),
+          OverviewMetric(
+            label: 'Open orders',
+            value: _loading ? '—' : '${_summary['open_orders'] ?? 0}',
+            icon: Icons.receipt_long_outlined,
+            color: const Color(0xFF2A9D8F),
+            onTap: ApiClient.can('purchase_orders', 'r')
+                ? () => _openEntity('purchase_orders')
+                : null,
+          ),
+          OverviewMetric(
+            label: 'Suppliers',
+            value: _loading ? '—' : '${_suppliers.length}',
+            icon: Icons.local_shipping_outlined,
+            color: const Color(0xFF8A5BC7),
+            onTap: ApiClient.can('suppliers', 'r')
+                ? () => _openEntity('suppliers')
+                : null,
+          ),
+          OverviewMetric(
+            label: 'Awaiting approval',
+            value: '${_summary['awaiting_approval'] ?? 0}',
+            icon: Icons.pending_actions,
+            color: const Color(0xFFE69A35),
+          ),
+          OverviewMetric(
+            label: 'Overdue deliveries',
+            value: '${_summary['overdue_deliveries'] ?? 0}',
+            icon: Icons.event_busy_outlined,
+            color: const Color(0xFFE05A5A),
+          ),
+          OverviewMetric(
+            label: 'Stock value',
+            value: '${_summary['stock_value'] ?? 0}',
+            icon: Icons.payments_outlined,
+            color: const Color(0xFF2A9D8F),
+          ),
+          OverviewMetric(
+            label: 'Spend this month',
+            value: '${_summary['spend_month'] ?? 0}',
+            icon: Icons.trending_up,
+            color: const Color(0xFF8A5BC7),
+          ),
+        ],
       );
 
   Widget _quickAccess(List<String> entities) {
@@ -753,20 +737,4 @@ class _HomePageState extends State<HomePage> {
         'permissions' => Icons.key_outlined,
         _ => Icons.folder_outlined,
       };
-}
-
-class _Metric {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onTap;
-
-  const _Metric({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-    this.onTap,
-  });
 }
