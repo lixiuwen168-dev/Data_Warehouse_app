@@ -31,6 +31,8 @@ class PurchasingRulesTest {
         when(jdbc.queryForObject(contains("SELECT name FROM roles"),eq(String.class),any(Object[].class))).thenReturn("Buyer");
         when(jdbc.queryForObject(contains("SUM(quantity*unit_cost)"),eq(BigDecimal.class),any(Object[].class))).thenReturn(new BigDecimal("6000"));
         when(jdbc.queryForObject(contains("setting_value"),eq(String.class))).thenReturn("5000");
+        when(jdbc.queryForList(contains("purchase_order_items WHERE po_id"),any(Object[].class)))
+                .thenReturn(List.of(Map.of("item_id",1L)));
         var old=Map.<String,Object>of("status","Draft");
         var values=new LinkedHashMap<String,Object>();values.put("po_id",10L);values.put("status","Approved");
         var error=assertThrows(IllegalArgumentException.class,()->service.rules("update","purchase_orders",values,old,new Me(2,4,6L,null)));
@@ -59,10 +61,25 @@ class PurchasingRulesTest {
         verifyNoInteractions(jdbc);
     }
 
+    @Test void auditorCannotWriteEvenIfMatrixGrantsPermission(){
+        when(jdbc.queryForObject(contains("SELECT name FROM roles"),eq(String.class),any(Object[].class))).thenReturn("Auditor");
+        var error=assertThrows(ResponseStatusException.class,()->service.perm(new Me(2,7,4L,null),"items","update"));
+        assertEquals(HttpStatus.FORBIDDEN,error.getStatusCode());
+        verify(jdbc,never()).queryForList(contains("can_update"),any(Object[].class));
+    }
+
+    @Test void supplierPurchaseOrdersRemainOwnOnlyIfMatrixFlagIsCleared(){
+        when(jdbc.queryForObject(contains("SELECT name FROM roles"),eq(String.class),any(Object[].class))).thenReturn("Supplier");
+        when(jdbc.queryForList(contains("SELECT own_only"),any(Object[].class))).thenReturn(List.of(Map.of("own_only",false)));
+        assertTrue(service.perm(new Me(2,8,null,91L),"purchase_orders","read"));
+    }
+
     @Test void supplierListQueryIsLimitedToItsOwnOrders(){
         when(jdbc.queryForObject(contains("SELECT name FROM roles"),eq(String.class),any(Object[].class))).thenReturn("Supplier");
         when(jdbc.queryForList(contains("SELECT own_only"),any(Object[].class))).thenReturn(List.of(Map.of("own_only",true)));
         when(jdbc.queryForObject(contains("COUNT(*) FROM purchase_orders"),eq(Long.class),any(Object[].class))).thenReturn(0L);
+        when(jdbc.queryForList(contains("information_schema.columns"),eq(String.class),any(Object[].class)))
+                .thenReturn(List.of("po_id","supplier_id","employee_id","order_date","status"));
         when(jdbc.queryForList(contains("SELECT * FROM purchase_orders WHERE supplier_id=?"),any(Object[].class))).thenReturn(List.of());
         service.listPage("purchase_orders",new Me(2,8,null,91L),0,25,"",null,null,null,null,null,"asc");
         verify(jdbc).queryForList(contains("SELECT * FROM purchase_orders WHERE supplier_id=?"),any(Object[].class));
@@ -89,6 +106,8 @@ class PurchasingRulesTest {
         when(jdbc.queryForObject(contains("SELECT name FROM roles"),eq(String.class),any(Object[].class))).thenReturn("Admin");
         when(jdbc.queryForList(contains("SELECT own_only"),any(Object[].class))).thenReturn(List.of(Map.of("own_only",false)));
         when(jdbc.queryForObject(contains("COUNT(*) FROM items"),eq(Long.class),any(Object[].class))).thenReturn(1L);
+        when(jdbc.queryForList(contains("information_schema.columns"),eq(String.class),any(Object[].class)))
+                .thenReturn(List.of("item_id","sku","name","barcode","stock_qty","reorder_level"));
         when(jdbc.queryForList(contains("SELECT * FROM items WHERE is_active=TRUE"),any(Object[].class))).thenReturn(List.of());
         var page=service.listPage("items",new Me(2,1,1L,null),0,10,"bolt",null,null,null,null,null,"asc");
         assertEquals(1L,page.get("total"));

@@ -147,8 +147,8 @@ public class AccountController {
             String entity = String.valueOf(row.get("entity"));
             if (!Registry.ENT.containsKey(entity)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown entity: " + entity);
             boolean canCreate=bool(row,"can_create"),canRead=bool(row,"can_read"),canUpdate=bool(row,"can_update"),canDelete=bool(row,"can_delete");
-            if (roleName.equalsIgnoreCase("Auditor") && (canCreate||canUpdate||canDelete||bool(row,"own_only")))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Auditor permissions must remain read-only");
+            if (roleName.equalsIgnoreCase("Auditor") && (canCreate||canUpdate||canDelete||bool(row,"own_only")||!canRead))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Auditor permissions must remain read-only across all entities");
             if (roleName.equalsIgnoreCase("Approver") && !entity.equals("purchase_orders") && (canCreate||canUpdate||canDelete))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Approvers cannot be granted write access outside purchase orders");
             if (roleName.equalsIgnoreCase("Supplier") && (!entity.equals("purchase_orders") && (canCreate||canUpdate||canDelete)))

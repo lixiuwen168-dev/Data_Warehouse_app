@@ -81,11 +81,6 @@ class _HomePageState extends State<HomePage> {
         return current is num && reorder is num && current <= reorder;
       }).toList();
 
-  List<Map<String, dynamic>> get _openOrders => _orders.where((order) {
-        return ['Pending Approval', 'Approved', 'Ordered', 'Partially Received']
-            .contains(order['status']);
-      }).toList();
-
   List<Map<String, dynamic>> get _recentOrders {
     final orders = [..._orders];
     orders.sort((a, b) => '${b['order_date']}'.compareTo('${a['order_date']}'));
@@ -112,9 +107,7 @@ class _HomePageState extends State<HomePage> {
       final result =
           await ApiClient.call('POST', '/orders/suggest-reorder', {}) as List;
       if (!mounted) return;
-      if (mounted) {
-        showToast(context, 'Created ${result.length} draft order(s)');
-      }
+      showToast(context, 'Created ${result.length} draft order(s)');
       await _refresh();
     } catch (error) {
       if (mounted) showToast(context, error);
@@ -326,7 +319,7 @@ class _HomePageState extends State<HomePage> {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF3949AB).withOpacity(0.2),
+            color: const Color(0xFF3949AB).withValues(alpha: 0.2),
             blurRadius: 24,
             offset: const Offset(0, 12),
           ),
@@ -350,7 +343,7 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   'Here is what is happening in your warehouse today.',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.82),
+                    color: Colors.white.withValues(alpha: 0.82),
                     height: 1.4,
                   ),
                 ),
@@ -361,7 +354,7 @@ class _HomePageState extends State<HomePage> {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.16),
+                    color: Colors.white.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(30),
                   ),
                   child: Text(
@@ -510,7 +503,7 @@ class _HomePageState extends State<HomePage> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: metric.color.withOpacity(0.12),
+                  color: metric.color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(metric.icon, color: metric.color, size: 21),

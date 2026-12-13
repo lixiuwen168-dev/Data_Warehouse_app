@@ -137,10 +137,10 @@ public class CrudService {
         String where=filters.isEmpty()?"":" WHERE "+String.join(" AND ",filters);
         long total=num("SELECT COUNT(*) FROM "+name+where,args.toArray());
         List<Object> pagedArgs=new ArrayList<>(args);pagedArgs.add(safeSize);pagedArgs.add(safePage*safeSize);
-        List<String> allowedSort=jdbc.queryForList("SELECT column_name FROM information_schema.columns " +
-                "WHERE table_schema=current_schema() AND table_name=?",String.class,name);
+        List<String> allowedSort=new ArrayList<>(jdbc.queryForList("SELECT column_name FROM information_schema.columns " +
+                "WHERE table_schema=current_schema() AND table_name=?",String.class,name));
         if(name.equals("purchase_orders")) allowedSort.add("total");
-        String order=allowedSort.contains(sort)
+        String order=sort!=null&&allowedSort.contains(sort)
                 ? ("total".equals(sort) ? "(SELECT COALESCE(SUM(quantity*unit_cost),0) FROM purchase_order_items WHERE po_id=purchase_orders.po_id)" : sort)
                 : String.join(",",entity.pk());
         String dir="desc".equalsIgnoreCase(direction)?"DESC":"ASC";
@@ -235,9 +235,15 @@ public class CrudService {
         if (name.equals("audit_log")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Audit records are read-only");
         if (name.equals("stock_movements")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use the stock adjustment endpoint");
         if (name.equals("permissions")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use the Admin permission matrix");
+        if (name.equals("users")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Use registration and Admin account-management endpoints");
         boolean ownOnly = perm(me, name, action);
         Map<String, Object> old = key == null ? null : fetch(entity, key);
-        if (name.equals("items") && action.equals("delete") && exists("SELECT 1 FROM stock_movements WHERE item_id=?",old.get("item_id"))) {
+        if (name.equals("items") && action.equals("delete") && exists(
+                "SELECT 1 FROM stock_movements WHERE item_id=? UNION ALL " +
+                "SELECT 1 FROM purchase_order_items WHERE item_id=? UNION ALL " +
+                "SELECT 1 FROM supplier_items WHERE item_id=? UNION ALL " +
+                "SELECT 1 FROM item_locations WHERE item_id=? LIMIT 1",
+                old.get("item_id"),old.get("item_id"),old.get("item_id"),old.get("item_id"))) {
             jdbc.update("UPDATE items SET is_active=FALSE WHERE item_id=?",old.get("item_id"));
             audit.write(me.userId(),"DELETE","items",key,"Archived product with inventory history");
             return;
@@ -384,7 +390,7 @@ public class CrudService {
                         if (!hasLines(values.get("po_id"))) fail("Add at least one line before submitting");
                     } else if ("Draft".equals(current) && "Approved".equals(next)) {
                         if (!hasLines(values.get("po_id"))) fail("Add at least one line before approval");
-                        if (total(values.get("po_id")) > approvalLimit()) fail("This order requires Approver review");
+                        if (total(values.get("po_id")).compareTo(approvalLimit()) > 0) fail("This order requires Approver review");
                         values.put("approved_by",me.userId());
                         values.put("approved_at",java.time.OffsetDateTime.now());
                     } else if ("Pending Approval".equals(current) && "Draft".equals(next)
@@ -442,7 +448,7 @@ public class CrudService {
         long received=num("SELECT COALESCE(SUM(received_qty),0) FROM goods_receipts WHERE po_id=? AND item_id=?",
                 values.get("po_id"),values.get("item_id"));
         if (returned+qty>received) fail("Supplier return exceeds received quantity");
-        long stock=num("SELECT stock_qty FROM items WHERE item_id=?",values.get("item_id"));
+        long stock=jdbc.queryForObject("SELECT stock_qty FROM items WHERE item_id=? FOR UPDATE",Long.class,values.get("item_id"));
         if (qty>stock) fail("Supplier return exceeds current stock");
     }
 
@@ -451,7 +457,7 @@ public class CrudService {
         long itemId=n(values.get("item_id")), qty=n(values.get("qty"));
         long other=num("SELECT COALESCE(SUM(qty),0) FROM item_locations WHERE item_id=? AND location_id<>?",
                 itemId,old==null?-1L:n(old.get("location_id")));
-        long stock=num("SELECT stock_qty FROM items WHERE item_id=?",itemId);
+        long stock=jdbc.queryForObject("SELECT stock_qty FROM items WHERE item_id=? FOR UPDATE",Long.class,itemId);
         if (other+qty>stock) fail("Location quantities cannot exceed item stock");
     }
 
@@ -462,7 +468,7 @@ public class CrudService {
             }
             return;
         }
-        var lines = jdbc.queryForList("SELECT quantity FROM purchase_order_items WHERE po_id=? AND item_id=?",
+        var lines = jdbc.queryForList("SELECT quantity FROM purchase_order_items WHERE po_id=? AND item_id=? FOR UPDATE",
                 values.get("po_id"), values.get("item_id"));
         if (lines.isEmpty()) fail("That item is not on that purchase order");
         var order = jdbc.queryForMap("SELECT status,order_date FROM purchase_orders WHERE po_id=?", values.get("po_id"));
@@ -512,16 +518,12 @@ public class CrudService {
         }
     }
 
-    private void movement(long itemId,String type,long delta,String reason,String refTable,long refId,long userId) {
-        jdbc.update("INSERT INTO stock_movements(item_id,type,qty_change,reason,ref_table,ref_id,user_id) VALUES(?,?,?,?,?,?,?)",
-                itemId,type,delta,reason,refTable,refId,userId == 0L ? null : userId);
-    }
 
     @Transactional
     public void adjustStock(long itemId,long qty,String type,String reason,Me me,boolean count) {
         if (reason == null || reason.isBlank()) fail("Reason is required");
         if (!List.of("ADJUSTMENT","COUNT").contains(type)) fail("Invalid adjustment type");
-        var item=jdbc.queryForMap("SELECT stock_qty,capacity FROM items WHERE item_id=? AND is_active=TRUE",itemId);
+        var item=jdbc.queryForMap("SELECT stock_qty,capacity FROM items WHERE item_id=? AND is_active=TRUE FOR UPDATE",itemId);
         long current=n(item.get("stock_qty"));
         long delta=count ? qty-current : qty;
         long next=current+delta;

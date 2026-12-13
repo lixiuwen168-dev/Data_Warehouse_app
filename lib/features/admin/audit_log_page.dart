@@ -39,9 +39,10 @@ class _AuditLogPageState extends State<AuditLogPage> {
           'GET', '/audit?${Uri(queryParameters: params).query}') as List;
       rows = result;
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
