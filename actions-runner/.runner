@@ -1,0 +1,11 @@
+﻿{
+  "agentId": 2,
+  "agentName": "RUN-PHEARUM",
+  "poolId": 1,
+  "poolName": "Default",
+  "serverUrl": "https://pipelinesghubeus22.actions.githubusercontent.com/3oBUSWzw7M39Malvbv8offG8PYKPAK3GMJaaJ3NqrXDGykxVds/",
+  "gitHubUrl": "https://github.com/lixiuwen168-dev/Data_Warehouse_app",
+  "workFolder": "_work",
+  "useV2Flow": true,
+  "serverUrlV2": "https://broker.actions.githubusercontent.com/"
+}
