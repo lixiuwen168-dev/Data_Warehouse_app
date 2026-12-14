@@ -107,7 +107,7 @@ class AppTheme {
     final base = brightness == Brightness.dark
         ? ThemeData.dark().textTheme
         : ThemeData.light().textTheme;
-    final inter = GoogleFonts.interTextTheme(base);
+    final inter = base.apply(fontFamily: GoogleFonts.inter().fontFamily);
     final primaryColor =
         brightness == Brightness.dark ? Colors.white : const Color(0xFF0F172A);
     final secondaryColor = brightness == Brightness.dark
