@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/api_client.dart';
+import '../../core/app_theme.dart';
+import '../../core/glass_widgets.dart';
 import '../../core/ui_feedback.dart';
 
 class ReportsPage extends StatefulWidget {
@@ -16,6 +19,7 @@ class _ReportsPageState extends State<ReportsPage> {
   final from = TextEditingController(),
       to = TextEditingController(),
       itemId = TextEditingController();
+
   Future<void> load() async {
     setState(() => loading = true);
     try {
@@ -35,7 +39,7 @@ class _ReportsPageState extends State<ReportsPage> {
       };
       rows = await ApiClient.call('GET', path) as List;
     } catch (e) {
-      if (mounted) showToast(context, e);
+      if (mounted) showToast(context, e, isError: true);
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -54,7 +58,7 @@ class _ReportsPageState extends State<ReportsPage> {
       for (final row in rows) cols.map((c) => _csvCell(row[c])).join(',')
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: csv));
-    if (mounted) showToast(context, 'CSV copied to clipboard');
+    if (mounted) showToast(context, 'CSV copied to clipboard', isError: false);
   }
 
   @override
@@ -66,82 +70,150 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Reports'), actions: [
+  Widget build(BuildContext context) => GlassPageScaffold(
+        titleText: 'Reports',
+        actions: [
           IconButton(
-              tooltip: 'Copy CSV',
-              onPressed: rows.isEmpty ? null : copyCsv,
-              icon: const Icon(Icons.download))
-        ]),
-        body: Column(children: [
-          DropdownButton<String>(
-              value: report,
-              items: const [
-                DropdownMenuItem(
-                    value: 'spend',
-                    child: Text('Spend by supplier/category/month')),
-                DropdownMenuItem(
-                    value: 'valuation', child: Text('Stock valuation')),
-                DropdownMenuItem(
-                    value: 'receipts', child: Text('Receipt history')),
-                DropdownMenuItem(
-                    value: 'suppliers', child: Text('Supplier performance')),
-                DropdownMenuItem(
-                    value: 'movements', child: Text('Item movement history')),
-              ],
-              onChanged: (v) => setState(() => report = v!)),
-          if (report == 'spend')
-            DropdownButton<String>(
-                value: group,
-                items: const [
-                  DropdownMenuItem(
-                      value: 'supplier', child: Text('Group by supplier')),
-                  DropdownMenuItem(
-                      value: 'category', child: Text('Group by category')),
-                  DropdownMenuItem(
-                      value: 'month', child: Text('Group by month')),
-                ],
-                onChanged: (v) => setState(() => group = v!)),
-          if (report == 'spend' || report == 'receipts')
+            tooltip: 'Copy CSV',
+            onPressed: rows.isEmpty ? null : copyCsv,
+            icon: const Icon(Icons.download_rounded),
+          ),
+        ],
+        body: Column(
+          children: [
             Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(children: [
-                  Expanded(
-                      child: TextField(
-                          controller: from,
-                          decoration: const InputDecoration(
-                              labelText: 'From YYYY-MM-DD'))),
-                  Expanded(
-                      child: TextField(
-                          controller: to,
-                          decoration: const InputDecoration(
-                              labelText: 'To YYYY-MM-DD')))
-                ])),
-          if (report == 'movements')
-            Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextField(
-                    controller: itemId,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Item ID'))),
-          FilledButton(
-              onPressed: loading ? null : load,
-              child: const Text('Run report')),
-          Expanded(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: GlassCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    GlassDropdown<String>(
+                      value: report,
+                      label: 'Report type',
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'spend',
+                            child: Text('Spend by supplier/category/month')),
+                        DropdownMenuItem(
+                            value: 'valuation', child: Text('Stock valuation')),
+                        DropdownMenuItem(
+                            value: 'receipts', child: Text('Receipt history')),
+                        DropdownMenuItem(
+                            value: 'suppliers',
+                            child: Text('Supplier performance')),
+                        DropdownMenuItem(
+                            value: 'movements',
+                            child: Text('Item movement history')),
+                      ],
+                      onChanged: (v) => setState(() => report = v!),
+                    ),
+                    if (report == 'spend') ...[
+                      const SizedBox(height: 12),
+                      GlassDropdown<String>(
+                        value: group,
+                        label: 'Group by',
+                        items: const [
+                          DropdownMenuItem(
+                              value: 'supplier',
+                              child: Text('Group by supplier')),
+                          DropdownMenuItem(
+                              value: 'category',
+                              child: Text('Group by category')),
+                          DropdownMenuItem(
+                              value: 'month', child: Text('Group by month')),
+                        ],
+                        onChanged: (v) => setState(() => group = v!),
+                      ),
+                    ],
+                    if (report == 'spend' || report == 'receipts') ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GlassTextField(
+                              controller: from,
+                              label: 'From YYYY-MM-DD',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GlassTextField(
+                              controller: to,
+                              label: 'To YYYY-MM-DD',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (report == 'movements') ...[
+                      const SizedBox(height: 12),
+                      GlassTextField(
+                        controller: itemId,
+                        keyboardType: TextInputType.number,
+                        label: 'Item ID',
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    GlassButton(
+                      loading: loading,
+                      onPressed: load,
+                      child: const Text('Run report'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
               child: loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: 4,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (_, __) =>
+                          const GlassSkeletonCard(height: 82),
+                    )
                   : rows.isEmpty
-                      ? const Center(child: Text('Run a report to see results'))
-                      : ListView(children: [
-                          for (final r in rows)
-                            Card(
+                      ? const GlassEmptyState(
+                          icon: Icons.bar_chart_rounded,
+                          title: 'No report data yet',
+                          subtitle: 'Choose filters and run a report above.',
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                          itemCount: rows.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final r = rows[index] as Map;
+                            return AnimatedEntry(
+                              index: index,
+                              child: GlassCard(
+                                enableBlur: false,
+                                padding: const EdgeInsets.all(14),
                                 child: ListTile(
-                                    title: Text('${(r as Map).values.first}'),
-                                    subtitle: Text(r.entries
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    '${r.values.first}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                  subtitle: Text(
+                                    r.entries
                                         .skip(1)
                                         .map((e) => '${e.key}: ${e.value}')
-                                        .join(' · '))))
-                        ])),
-        ]),
+                                        .join(' · '),
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary(context),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
       );
 }

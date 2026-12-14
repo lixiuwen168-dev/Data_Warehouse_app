@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/app_preferences.dart';
+import '../../../core/app_theme.dart';
 
 class HomeSectionTitle extends StatelessWidget {
   final String title;
@@ -23,16 +24,20 @@ class HomeSectionTitle extends StatelessWidget {
               children: [
                 Text(
                   AppPreferences.text(title),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary(context),
                   ),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
                   Text(
                     AppPreferences.text(subtitle!),
-                    style: const TextStyle(fontSize: 12),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSecondary(context),
+                    ),
                   ),
                 ],
               ],

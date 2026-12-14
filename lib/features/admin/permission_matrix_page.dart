@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../core/api_client.dart';
+import '../../core/glass_widgets.dart';
 import '../../core/ui_feedback.dart';
 
 class PermissionMatrixPage extends StatefulWidget {
@@ -14,6 +16,7 @@ class _PermissionMatrixPageState extends State<PermissionMatrixPage> {
   int? roleId;
   List<Map<String, dynamic>> rows = [];
   bool busy = true, saving = false;
+
   @override
   void initState() {
     super.initState();
@@ -29,7 +32,7 @@ class _PermissionMatrixPageState extends State<PermissionMatrixPage> {
       roleId = roles.first['id'] as int;
       if (roleId != null) await loadRole();
     } catch (e) {
-      if (mounted) showToast(context, e);
+      if (mounted) showToast(context, e, isError: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -59,55 +62,101 @@ class _PermissionMatrixPageState extends State<PermissionMatrixPage> {
     try {
       await ApiClient.call('PUT', '/admin/roles/$roleId/permissions', rows);
       if (!mounted) return;
-      showToast(context, 'Permissions saved');
+      showToast(context, 'Permissions saved', isError: false);
       await loadRole();
     } catch (e) {
-      if (mounted) showToast(context, e);
+      if (mounted) showToast(context, e, isError: true);
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Permission matrix'), actions: [
-        IconButton(
-            onPressed: saving ? null : save, icon: const Icon(Icons.save))
-      ]),
-      body: busy
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              DropdownButtonFormField<int>(
-                  initialValue: roleId,
-                  decoration: const InputDecoration(labelText: 'Role'),
-                  items: [
-                    for (final r in roles)
-                      DropdownMenuItem(
-                          value: r['id'] as int, child: Text('${r['label']}'))
-                  ],
-                  onChanged: (v) async {
-                    setState(() => roleId = v);
-                    await loadRole();
-                  }),
-              for (final row in rows)
-                Card(
-                    child: ExpansionTile(
-                        title: Text('${row['entity']}'),
+  Widget build(BuildContext context) => GlassPageScaffold(
+        titleText: 'Permission matrix',
+        actions: [
+          IconButton(
+            tooltip: 'Save permissions',
+            onPressed: saving ? null : save,
+            icon: const Icon(Icons.save_rounded),
+          ),
+        ],
+        body: busy
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                      for (final key in [
-                        'can_create',
-                        'can_read',
-                        'can_update',
-                        'can_delete',
-                        'own_only'
-                      ])
-                        CheckboxListTile(
-                            title: Text(key
-                                .replaceAll('can_', '')
-                                .replaceAll('_', ' ')),
-                            value: row[key] == true,
-                            onChanged: (v) =>
-                                setState(() => row[key] = v ?? false))
-                    ]))
-            ]));
+                          GlassCard(
+                            padding: const EdgeInsets.all(16),
+                            child: GlassDropdown<int>(
+                              value: roleId,
+                              label: 'Role',
+                              items: [
+                                for (final r in roles)
+                                  DropdownMenuItem(
+                                      value: r['id'] as int,
+                                      child: Text('${r['label']}'))
+                              ],
+                              onChanged: (v) async {
+                                setState(() => roleId = v);
+                                await loadRole();
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          for (final row in rows) ...[
+                            GlassCard(
+                              enableBlur: false,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: ExpansionTile(
+                                shape: const Border(),
+                                collapsedShape: const Border(),
+                                title: Text(
+                                  '${row['entity']}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                children: [
+                                  for (final key in [
+                                    'can_create',
+                                    'can_read',
+                                    'can_update',
+                                    'can_delete',
+                                    'own_only'
+                                  ])
+                                    CheckboxListTile(
+                                      title: Text(key
+                                          .replaceAll('can_', '')
+                                          .replaceAll('_', ' ')),
+                                      value: row[key] == true,
+                                      onChanged: (v) => setState(
+                                          () => row[key] = v ?? false),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          const SizedBox(height: 10),
+                          GlassButton(
+                            loading: saving,
+                            onPressed: save,
+                            child: const Text('Save permissions'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      );
 }

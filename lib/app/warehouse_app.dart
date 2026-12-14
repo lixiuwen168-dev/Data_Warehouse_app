@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import '../features/auth/login_page.dart';
 import '../core/app_preferences.dart';
+import '../core/app_theme.dart';
+import '../features/auth/login_page.dart';
 
 class WarehouseApp extends StatelessWidget {
   const WarehouseApp({super.key});
@@ -14,16 +15,13 @@ class WarehouseApp extends StatelessWidget {
           valueListenable: AppPreferences.locale,
           builder: (_, locale, __) => MaterialApp(
             title: 'Warehouse Purchasing',
+            debugShowCheckedModeBanner: false,
             themeMode: mode,
             locale: locale,
             supportedLocales: const [Locale('en'), Locale('km')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme:
-                ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-            darkTheme: ThemeData(
-                useMaterial3: true,
-                colorSchemeSeed: Colors.indigo,
-                brightness: Brightness.dark),
+            theme: AppTheme.buildTheme(Brightness.light),
+            darkTheme: AppTheme.buildTheme(Brightness.dark),
             home: const LoginPage(),
           ),
         ),

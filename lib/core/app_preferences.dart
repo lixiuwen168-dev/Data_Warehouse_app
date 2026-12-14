@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 class AppPreferences {
-  static final themeMode = ValueNotifier(ThemeMode.light);
+  // Dark theme first, with light glass theme toggle saved in memory.
+  static final themeMode = ValueNotifier(ThemeMode.dark);
   static final locale = ValueNotifier(const Locale('en'));
 
   static void toggleTheme() => themeMode.value =
-      themeMode.value == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+      themeMode.value == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
 
   static void toggleLocale() => locale.value = locale.value.languageCode == 'en'
       ? const Locale('km')
