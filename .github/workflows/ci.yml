@@ -1,0 +1,51 @@
+name: Warehouse Purchasing CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api:
+    name: Build and package API
+    runs-on: [self-hosted, Windows, X64]
+    env:
+      DB_NAME: warehouse
+      DB_USERNAME: postgres
+      DB_PASSWORD: ci-password
+      DB_PORT: '5433'
+      DB_URL: jdbc:postgresql://localhost:5433/warehouse
+      COMPOSE_PROJECT_NAME: warehouse-ci-${{ github.run_id }}
+    defaults:
+      run:
+        shell: powershell
+        working-directory: warehouse_purchasing_api
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Java and Docker
+        run: |
+          java -version
+          docker --version
+
+      - name: Start PostgreSQL for API tests
+        run: docker compose up -d --wait postgres
+
+      - name: Test and build Spring Boot JAR
+        run: .\gradlew.bat clean test bootJar
+
+      - name: Build Docker image
+        run: docker build -t warehouse-purchasing-api:${{ github.sha }} .
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-purchasing-api
+          path: warehouse_purchasing_api/build/libs/app.jar
+
+      - name: Stop PostgreSQL
+        if: always()
+        run: docker compose down --volumes

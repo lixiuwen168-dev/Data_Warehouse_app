@@ -6,8 +6,6 @@ services:
   postgres:
     image: postgres:17
 
-    container_name: warehouse-postgres
-
     restart: always
 
     environment:
@@ -38,8 +36,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-
-    container_name: warehouse-api
 
     restart: always
 

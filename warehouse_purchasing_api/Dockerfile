@@ -8,7 +8,7 @@ FROM eclipse-temurin:17-jre
 WORKDIR /app
 
 # Copy Spring Boot JAR
-COPY build/libs/*.jar app.jar
+COPY build/libs/app.jar app.jar
 
 # Application port
 EXPOSE 8081
