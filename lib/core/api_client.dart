@@ -2,10 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-// Android emulator -> host machine is 10.0.2.2. Override with --dart-define=API=...
+// Docker Compose publishes the API on host port 8083 by default.
+// Override with --dart-define=API=... when using a different API host or port.
 const apiBaseUrl = String.fromEnvironment(
   'API',
-  defaultValue: 'http://10.0.2.2:8081',
+  defaultValue: 'http://10.0.2.2:8083',
 );
 
 /// REST client for the metadata driven CRUD API.

@@ -32,7 +32,7 @@ psql -U postgres -c "CREATE DATABASE warehouse;"
 Then run these commands from this directory:
 
 ```powershell
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/warehouse'
+$env:DB_URL = 'jdbc:postgresql://localhost:5433/warehouse'
 $env:DB_USERNAME = 'postgres'
 $env:DB_PASSWORD = 'your-postgres-password'
 .\gradlew.bat bootRun
@@ -42,4 +42,4 @@ The application initializes and upgrades tables from `src/main/resources/schema.
 
 If the database already contains users with plain-text `password_hash` values, startup converts them to BCrypt so the same passwords work with the login API. New accounts remain Pending until an Admin assigns a role.
 
-The API listens on port 8081 by default. For the Flutter client, point `API` at this server. Use `10.0.2.2` from an Android emulator and the computer's LAN address from a physical phone.
+When started locally with Gradle, the API listens on port 8082 by default. Docker Compose publishes the API on port 8083 by default while it listens on 8081 inside the container. Use `http://10.0.2.2:8083` from the Android emulator for Docker Compose, or `http://10.0.2.2:8082` for a local Gradle run. Use your computer's LAN address from a physical phone.

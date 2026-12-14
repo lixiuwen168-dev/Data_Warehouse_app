@@ -1,17 +1,16 @@
-# =====================================
-# JAVA 17 RUNTIME
-# =====================================
+FROM eclipse-temurin:17-jdk AS build
+WORKDIR /workspace
+
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle ./gradle
+RUN chmod +x gradlew
+
+COPY src ./src
+RUN ./gradlew --no-daemon bootJar
 
 FROM eclipse-temurin:17-jre
-
-# Working directory
 WORKDIR /app
+COPY --from=build /workspace/build/libs/app.jar ./app.jar
 
-# Copy Spring Boot JAR
-COPY build/libs/app.jar app.jar
-
-# Application port
 EXPOSE 8081
-
-# Start application
 ENTRYPOINT ["java", "-jar", "app.jar"]

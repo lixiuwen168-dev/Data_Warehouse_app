@@ -40,7 +40,7 @@ services:
     restart: always
 
     ports:
-      - "${SERVER_PORT}:8081"
+      - "${API_HOST_PORT:-8083}:8081"
 
     environment:
       SERVER_PORT: 8081

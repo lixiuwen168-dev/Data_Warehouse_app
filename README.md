@@ -35,7 +35,7 @@ Install and start PostgreSQL. Create the database once if it does not exist, the
 ```powershell
 psql -U postgres -c "CREATE DATABASE warehouse;"
 cd warehouse_purchasing_api
-$env:DB_URL = 'jdbc:postgresql://localhost:5432/warehouse'
+$env:DB_URL = 'jdbc:postgresql://localhost:5433/warehouse'
 $env:DB_USERNAME = 'postgres'
 $env:DB_PASSWORD = 'your-postgres-password'
 .\gradlew.bat bootRun
@@ -65,10 +65,10 @@ From the project root, run:
 
 ```powershell
 flutter pub get
-flutter run --dart-define=API=http://10.0.2.2:8081
+flutter run --dart-define=API=http://10.0.2.2:8083
 ```
 
-`10.0.2.2` reaches the host computer from the Android emulator. Use your computer's LAN IP address for a physical phone, or set `API` to the API host for another platform.
+Port 8083 connects to the API started by Docker Compose. For a locally started API (`.\gradlew.bat bootRun`), use `flutter run --dart-define=API=http://10.0.2.2:8082` instead. `10.0.2.2` reaches the host computer from the Android emulator. Use your computer's LAN IP address for a physical phone, or set `API` to the API host for another platform.
 
 ## Version 2 features
 
