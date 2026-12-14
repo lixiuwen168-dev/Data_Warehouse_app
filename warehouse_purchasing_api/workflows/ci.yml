@@ -1,6 +1,5 @@
 name: Warehouse Purchasing API CI
 
-# Trigger workflow
 on:
   push:
     branches:
@@ -12,71 +11,23 @@ on:
       - main
       - develop
 
-# Workflow jobs
 jobs:
-
   build:
-
     name: Build Spring Boot API
 
-    runs-on: ubuntu-latest
-
-    # PostgreSQL database
-    services:
-      postgres:
-        image: postgres:17
-
-        env:
-          POSTGRES_DB: warehouse
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-
-        ports:
-          - 5432:5432
-
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    # Environment variables
-    env:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/warehouse
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
+    runs-on: [self-hosted, Windows, X64]
 
     steps:
-
-      # Step 1: Checkout source code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Step 2: Setup Java
-      - name: Setup JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      # Step 3: Setup Gradle
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      # Step 4: Give permission to Gradle
-      - name: Grant Execute Permission
-        run: chmod +x gradlew
-
-      # Step 5: Check Java version
       - name: Check Java Version
         run: java -version
 
-      # Step 6: Build project
-      - name: Build Application
-        run: ./gradlew clean build
+      - name: Build Spring Boot
+        run: .\gradlew.bat clean build
 
-      # Step 7: Upload JAR artifact
-      - name: Upload Build Artifact
+      - name: Upload JAR Artifact
         uses: actions/upload-artifact@v4
         with:
           name: warehouse-purchasing-api
