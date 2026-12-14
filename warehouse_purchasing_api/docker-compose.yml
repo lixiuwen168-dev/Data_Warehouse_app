@@ -1,0 +1,67 @@
+services:
+  # =====================================
+  # POSTGRESQL DATABASE
+  # =====================================
+
+  postgres:
+    image: postgres:17
+
+    container_name: warehouse-postgres
+
+    restart: always
+
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+
+    ports:
+      - "${DB_PORT}:5432"
+
+    volumes:
+      - warehouse_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${DB_USERNAME} -d ${DB_NAME}
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =====================================
+  # SPRING BOOT API
+  # =====================================
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: warehouse-api
+
+    restart: always
+
+    ports:
+      - "${SERVER_PORT}:8081"
+
+    environment:
+      SERVER_PORT: 8081
+
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
+
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
+
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+# =====================================
+# PERSISTENT DATABASE STORAGE
+# =====================================
+
+volumes:
+  warehouse_data:
