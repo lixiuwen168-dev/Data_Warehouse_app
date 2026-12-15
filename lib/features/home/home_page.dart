@@ -51,6 +51,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refresh() async {
     if (ApiClient.metadata['entities'] == null) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = 'Sign in to load your warehouse dashboard.';
@@ -58,6 +59,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -79,10 +81,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Map<String, dynamic>> get _lowStockItems => _items.where((item) {
-        final current = item['stock_qty'];
-        final reorder = item['reorder_level'];
-        return current is num && reorder is num && current <= reorder;
+        final current = _tryNum(item['stock_qty']);
+        final reorder = _tryNum(item['reorder_level']);
+        return current != null && reorder != null && current <= reorder;
       }).toList();
+
+  num? _tryNum(Object? value) {
+    if (value is num) return value;
+    return num.tryParse('${value ?? ''}');
+  }
 
   List<Map<String, dynamic>> get _recentOrders {
     final orders = [..._orders];
@@ -167,7 +174,7 @@ class _HomePageState extends State<HomePage> {
         if (ApiClient.roleName == 'Approver' ||
             ApiClient.roleName == 'Purchasing Manager')
           Badge(
-            isLabelVisible: (_summary['awaiting_approval'] as num? ?? 0) > 0,
+            isLabelVisible: _numVal(_summary['awaiting_approval']) > 0,
             label: Text('${_summary['awaiting_approval'] ?? 0}'),
             child: IconButton(
               tooltip: 'Awaiting approval',
@@ -304,7 +311,7 @@ class _HomePageState extends State<HomePage> {
     for (final entity in readableEntities) {
       String? badge;
       if (entity == 'purchase_orders' &&
-          (_summary['awaiting_approval'] as num? ?? 0) > 0) {
+          _numVal(_summary['awaiting_approval']) > 0) {
         badge = '${_summary['awaiting_approval']}';
       }
       items.add((
@@ -690,7 +697,7 @@ class _HomePageState extends State<HomePage> {
             'Low stock',
             subtitle: 'Items at or below reorder level',
             trailing: Badge(
-              isLabelVisible: (_summary['low_stock'] as num? ?? 0) > 0,
+              isLabelVisible: _numVal(_summary['low_stock']) > 0,
               label: Text('${_summary['low_stock'] ?? 0}'),
               child: TextButton(
                 onPressed: ApiClient.can('items', 'r')
@@ -947,9 +954,9 @@ class _LowStockRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stock = (item['stock_qty'] as num?) ?? 0;
-    final reorder = (item['reorder_level'] as num?) ?? 0;
-    final capacity = (item['capacity'] as num?) ?? 0;
+    final stock = _readNum(item['stock_qty']);
+    final reorder = _readNum(item['reorder_level']);
+    final capacity = _readNum(item['capacity']);
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -1012,4 +1019,9 @@ class _LowStockRow extends StatelessWidget {
       ),
     );
   }
+}
+
+num _readNum(Object? value) {
+  if (value is num) return value;
+  return num.tryParse('${value ?? ''}') ?? 0;
 }

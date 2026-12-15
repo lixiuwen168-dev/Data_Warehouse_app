@@ -19,6 +19,12 @@
 *.iws
 /actions-runner/
 
+# React / Vite web client
+/warehouse_purchasing_web/node_modules/
+/warehouse_purchasing_web/dist/
+/warehouse_purchasing_web/.env.local
+/warehouse_purchasing_web/.env.*.local
+
 # Local environment and secrets
 .env
 .env.*

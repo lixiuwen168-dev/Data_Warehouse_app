@@ -5,28 +5,48 @@ Warehouse Purchasing is a Flutter client backed by a Spring Boot REST API and a 
 ## Project layout
 
 ```text
+assets/
+  icons/                       Shared Flutter assets
 lib/
-  app/                       Flutter app configuration and theme
-  core/                      Shared API client and UI helpers
+  app/                         App root and application-wide setup
+  core/                        API access, preferences, theme, shared UI
   features/
-    auth/                    Login flow
-    home/                    Role based navigation
-    entities/                Metadata driven lists and forms
-  main.dart                  Flutter entry point
-test/                        Flutter widget tests
-warehouse_purchasing_api/
-  src/main/java/com/warehousepurchasing/api/
-    WarehouseApplication.java Spring Boot entry point and demo seed runner
-    controller/              REST routes and HTTP error responses
-    config/                  Demo database bootstrap
-    domain/                  Entity and field metadata
-    security/                JWT, user identity, HTTP security, and CORS
-    service/                 CRUD validation, permissions, and business rules
-  src/test/java/com/warehousepurchasing/api/ API context tests
-  src/main/resources/
-    application.properties   Runtime configuration
-    schema.sql               PostgreSQL table definitions
+    account/                   User profile
+    admin/                     Accounts, permissions, audit, import, settings
+    auth/                      Login and registration
+    entities/                  Metadata driven lists and forms
+    home/                      Role based dashboard and home widgets
+    inventory/                 Stock tools
+    reports/                   Purchasing and inventory reports
+  main.dart                    Flutter entry point
+test/                          Flutter widget tests
+warehouse_purchasing_api/      Spring Boot API project
+  src/main/java/.../api/
+    config/                    Demo database bootstrap
+    controller/                REST endpoints and error handling
+    domain/                    Entity and field metadata
+    security/                  JWT, identity, HTTP security, and CORS
+    service/                   CRUD, permissions, and purchasing rules
+  src/main/resources/          Runtime configuration and PostgreSQL schema
+  src/test/java/               API and workflow tests
+  Dockerfile                   Container build
+  docker-compose.yml           Local API and database services
+warehouse_purchasing_web/      React + Vite web client
+  src/app/                     Application and session handling
+  src/features/                Authentication and dashboard screens
+  src/lib/                     Shared API helper
+  .env.example                 Web client API base URL
+android/, ios/, linux/,
+macos/, web/, windows/          Flutter platform runners
 ```
+
+The repository has two application roots: the Flutter client at the repository
+root and the Spring Boot API in `warehouse_purchasing_api/`. Keep screens and
+workflows in their relevant `lib/features/` area. Put cross-feature Flutter
+services and shared presentation components in `lib/core/`. Keep API routes,
+domain metadata, security, and business rules in their corresponding API layers.
+The separate React client is in `warehouse_purchasing_web/` and uses Vite.
+Generated Flutter and Gradle output is ignored and should not be used as source.
 
 ## Run the API
 
