@@ -3,7 +3,8 @@ import type { EntityMeta, LoginResult, Metadata, PageResult, Row } from '../type
 export const TOKEN_KEY = 'warehouse.jwt';
 export const SESSION_KEY = 'warehouse.session';
 
-const configuredBase = import.meta.env.VITE_API_URL?.trim() || 'http://localhost:8080';
+const configuredBase = import.meta.env.VITE_API_URL?.trim()
+  || (import.meta.env.DEV ? '/api' : 'http://localhost:8080');
 const normalizedBase = configuredBase.replace(/\/$/, '');
 const API_BASE = normalizedBase === '/api' || normalizedBase.endsWith('/api') ? normalizedBase : `${normalizedBase}/api`;
 
@@ -25,7 +26,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   try {
     response = await fetch(`${API_BASE}${path.startsWith('/') ? path : `/${path}`}`, { ...init, headers });
   } catch {
-    throw new ApiError(`Could not connect to the API at ${API_BASE}. Check that the backend is running.`, 0);
+    const endpoint = API_BASE.startsWith('/api')
+      ? import.meta.env.VITE_PROXY_API_TARGET || 'http://localhost:8083'
+      : API_BASE;
+    throw new ApiError(`Could not connect to the API at ${endpoint}. Check that the backend is running.`, 0);
   }
   const text = await response.text();
   let data: unknown;

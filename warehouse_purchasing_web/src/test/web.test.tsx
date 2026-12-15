@@ -9,12 +9,13 @@ import { EntityRouteGuard, ProtectedRoute } from '../auth/ProtectedRoute';
 import { LoginPage } from '../pages/LoginPage';
 import { EntityPage } from '../pages/EntityPage';
 import { EntityForm } from '../components/EntityForm';
-import { ApiError, getMetadata, listEntity, login } from '../api/client';
+import { ApiError, getMetadata, listEntity, login, request } from '../api/client';
+import { DashboardPage } from '../pages/DashboardPage';
 import type { Metadata } from '../types/api';
 
 vi.mock('../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/client')>();
-  return { ...actual, getMetadata: vi.fn(), listEntity: vi.fn(), login: vi.fn() };
+  return { ...actual, getMetadata: vi.fn(), listEntity: vi.fn(), login: vi.fn(), request: vi.fn() };
 });
 
 const baseMetadata: Metadata = {
@@ -52,6 +53,14 @@ describe('warehouse web app', () => {
     renderWithAuth(<Routes><Route path="/items" element={<EntityPage entity="items"/>}/></Routes>, baseMetadata, ['/items']);
     await screen.findByText('Stapler');
     expect(screen.queryByRole('button', { name: /create/i })).not.toBeInTheDocument();
+  });
+
+  it('hides dashboard quick actions when the viewer has no create permissions', async () => {
+    sessionStorage.setItem('warehouse.jwt', 'viewer-token');
+    vi.mocked(request).mockResolvedValue([]);
+    renderWithAuth(<Routes><Route path="/" element={<DashboardPage/>}/></Routes>, baseMetadata, ['/']);
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    expect(screen.queryByRole('link', { name: /new purchase order|record goods receipt|add item|add supplier/i })).not.toBeInTheDocument();
   });
 
   it('renders a 403 page for an entity route without read access', async () => {

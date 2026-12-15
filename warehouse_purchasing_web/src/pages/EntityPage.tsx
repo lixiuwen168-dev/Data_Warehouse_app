@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { deleteEntity, exportEntityCsv, listEntity, saveEntity } from '../api/client';
 import { useAuth, usePerm } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -17,6 +17,7 @@ export function EntityPage({ entity }: { entity: string }) {
   const { metadata } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const meta = metadata?.entities.find((item) => item.name === entity);
   const canCreate = usePerm(entity, 'c');
@@ -32,6 +33,15 @@ export function EntityPage({ entity }: { entity: string }) {
   const [editing, setEditing] = useState<Row | null | false>(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1' && canCreate) {
+      setEditing(null);
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canCreate]);
 
   useEffect(() => { const timer = window.setTimeout(() => { setSearch(searchText); setPage(0); }, 250); return () => window.clearTimeout(timer); }, [searchText]);
   const statusField = meta?.fields.find((field) => field.c === 'status' && field.kind === 'enum');

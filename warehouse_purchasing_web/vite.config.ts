@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
     host: '0.0.0.0',
     proxy: {
       '/api': {
-        target: env.VITE_PROXY_API_TARGET || 'http://localhost:8082',
+        target: env.VITE_PROXY_API_TARGET || 'http://localhost:8083',
         changeOrigin: true,
       },
     },

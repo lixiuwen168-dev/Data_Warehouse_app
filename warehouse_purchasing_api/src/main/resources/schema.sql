@@ -191,4 +191,12 @@ INSERT INTO stock_movements(item_id,type,qty_change,qty_after,reason,ref_table,r
 
 -- Reports and dashboard indexes.
 CREATE INDEX IF NOT EXISTS ix_purchase_orders_dates ON purchase_orders(order_date,expected_date,status);
+CREATE INDEX IF NOT EXISTS ix_purchase_orders_status_date ON purchase_orders(status,order_date);
+CREATE INDEX IF NOT EXISTS ix_purchase_orders_supplier_date ON purchase_orders(supplier_id,order_date);
+CREATE INDEX IF NOT EXISTS ix_purchase_orders_employee_date ON purchase_orders(employee_id,order_date);
+CREATE INDEX IF NOT EXISTS ix_purchase_order_items_item_po ON purchase_order_items(item_id,po_id);
+CREATE INDEX IF NOT EXISTS ix_goods_receipts_po_item_date ON goods_receipts(po_id,item_id,receipt_date);
+CREATE INDEX IF NOT EXISTS ix_goods_receipts_date ON goods_receipts(receipt_date DESC);
+CREATE INDEX IF NOT EXISTS ix_items_category_active ON items(category_id,is_active);
+CREATE INDEX IF NOT EXISTS ix_supplier_items_item_price ON supplier_items(item_id,price,lead_days);
 CREATE INDEX IF NOT EXISTS ix_audit_log_created ON audit_log(created_at DESC);

@@ -13,10 +13,12 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Vite proxies `/api` to `http://localhost:8082`, the port used by this repository's
-local Spring Boot configuration. Override `VITE_PROXY_API_TARGET` if your API
-uses another host or port. `VITE_API_URL` defaults in the client to
-`http://localhost:8080`; setting it to `/api` uses the Vite development proxy.
+In development the client uses Vite's `/api` proxy, which forwards to
+`http://localhost:8083`, the port published by this repository's Docker Compose
+setup. If you start Spring Boot with Gradle instead, set
+`VITE_PROXY_API_TARGET=http://localhost:8082`. Override this variable for
+another API host or port. Set `VITE_API_URL` to an API origin to bypass the
+proxy; when unset in production, the client defaults to `http://localhost:8080`.
 For production, set `VITE_API_URL` to the API origin, such as
 `https://api.example.com`, and configure the API's CORS allow-list for the
 website origin.
@@ -29,6 +31,23 @@ npm test
 ```
 
 Vite writes production files to `dist/`.
+
+## Dashboard
+
+The private Dashboard loads summary KPIs, alerts, spending and stock charts,
+inventory exceptions, recent purchasing activity, and supplier performance from
+the read-only `/api/dashboard/*` endpoints. Each widget loads independently and
+uses a 30-second cache. Date, supplier, and category filters are stored in the
+URL; the refresh control can update all widgets every 60 seconds. The page also
+provides responsive chart/table panels, role-filtered quick actions, a density
+setting, and print layout. Widget visibility follows the `/api/meta` read
+permissions returned by the API.
+
+The chart panels show monthly spend and order volume, purchase order status,
+supplier spend, category spend, and stock compared with category capacity.
+Inventory panels highlight low-stock and near-capacity items, while the activity
+panels list recent orders and receipts. Values and visibility depend on the
+authenticated role and current filters.
 
 ## Demo logins
 

@@ -1,89 +1,115 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUpRight, Boxes, ClipboardList, DollarSign, PackageCheck } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { listEntity } from '../api/client';
-import { usePerm } from '../auth/AuthContext';
-import { EmptyState, SkeletonCards } from '../components/Loading';
-import { formatCell, type Row } from '../types/api';
+import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Boxes, Clock3, DollarSign, Package, PackageCheck, RefreshCw, Settings2, ShoppingCart, Truck, X } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { getLookup, request } from '../api/client';
+import { useAuth, usePerm } from '../auth/AuthContext';
+import { EmptyState } from '../components/Loading';
 
-async function fetchAll(entity: string) {
-  const first = await listEntity(entity, { page: 0, size: 200 });
-  const pages = Math.ceil(first.total / 200);
-  if (pages <= 1) return first.rows;
-  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => listEntity(entity, { page: index + 1, size: 200 })));
-  return [...first.rows, ...rest.flatMap((page) => page.rows)];
-}
+type Dict = Record<string, any>;
+type QueryFilters = { from?: string; to?: string; supplier_id?: string; category_id?: string };
+const color = ['#4f46e5', '#f5b83d', '#0f766e', '#db2777', '#2563eb', '#9333ea', '#ea580c'];
+const statusColor: Record<string, string> = { Draft: '#94a3b8', 'Pending Approval': '#8b83f6', Approved: '#6366f1', Ordered: '#4f46e5', 'Partially Received': '#f5b83d', Received: '#16a34a', Cancelled: '#dc2626', Rejected: '#dc2626' };
+const value = (n: unknown) => Number(n ?? 0) || 0;
+const money = (n: unknown) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value(n));
 
-const statusColors: Record<string, string> = { Draft: '#94a3b8', 'Pending Approval': '#8b83f6', Approved: '#6366f1', Ordered: '#4f46e5', 'Partially Received': '#f5b83d', Received: '#22a67a', Cancelled: '#ef6464', Rejected: '#dd6a6a' };
-const countValue = (value: unknown) => Number(value ?? 0) || 0;
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
-
-export function DashboardPage() {
-  const canOrders = usePerm('purchase_orders', 'r');
-  const canItems = usePerm('items', 'r');
-  const canSupplierItems = usePerm('supplier_items', 'r');
-  const ordersQuery = useQuery({ queryKey: ['dashboard', 'orders'], queryFn: () => fetchAll('purchase_orders'), enabled: canOrders });
-  const itemsQuery = useQuery({ queryKey: ['dashboard', 'items'], queryFn: () => fetchAll('items'), enabled: canItems });
-  const supplierItemsQuery = useQuery({ queryKey: ['dashboard', 'item-prices'], queryFn: () => fetchAll('supplier_items'), enabled: canSupplierItems && canItems });
-  const orders = ordersQuery.data ?? [];
-  const items = itemsQuery.data ?? [];
-
-  const summary = useMemo(() => {
-    const statusCounts = new Map<string, number>();
-    orders.forEach((row) => { const status = String(row.status ?? 'Unknown'); statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1); });
-    const terminal = new Set(['Draft', 'Received', 'Cancelled', 'Rejected']);
-    const open = orders.filter((row) => !terminal.has(String(row.status))).length;
-    const awaiting = orders.filter((row) => row.status === 'Pending Approval').length;
-    const itemPrices = new Map<number, number>();
-    for (const line of supplierItemsQuery.data ?? []) {
-      const itemId = Number(line.item_id); const price = countValue(line.price);
-      if (!itemPrices.has(itemId) || price < itemPrices.get(itemId)!) itemPrices.set(itemId, price);
-    }
-    const stockValue = items.reduce((total, row) => total + countValue(row.stock_qty) * (itemPrices.get(Number(row.item_id)) ?? 0), 0);
-    return {
-      open, awaiting,
-      lowStock: items.filter((row) => countValue(row.stock_qty) <= countValue(row.reorder_level)).length,
-      stockValue,
-      chart: [...statusCounts.entries()].map(([status, count]) => ({ status, count, fill: statusColors[status] || '#64748b' })),
-    };
-  }, [orders, items, supplierItemsQuery.data]);
-
-  const capacities: (Row & { pct: number })[] = [...items].filter((row) => countValue(row.capacity) > 0)
-    .map((row) => ({ ...row, pct: countValue(row.stock_qty) / countValue(row.capacity) * 100 }))
-    .filter((row) => row.pct >= 80)
-    .sort((a, b) => b.pct - a.pct).slice(0, 6);
-  const isLoading = (canOrders && ordersQuery.isLoading) || (canItems && itemsQuery.isLoading) || (canSupplierItems && canItems && supplierItemsQuery.isLoading);
-  const error = ordersQuery.error || itemsQuery.error || supplierItemsQuery.error;
-
-  if (isLoading) return <><PageHeader title="Dashboard" eyebrow="WAREHOUSE OVERVIEW"/><SkeletonCards/></>;
-  return <div className="page-stack">
-    <PageHeader title="Dashboard" eyebrow="WAREHOUSE OVERVIEW" description="A current view of purchasing activity and warehouse inventory."/>
-    {error && <div className="alert alert-error" role="alert"><AlertTriangle size={17}/>{(error as Error).message}</div>}
-    <section className="kpi-grid" aria-label="Key performance indicators">
-      <KpiCard title="Open orders" value={canOrders ? summary.open.toLocaleString() : '—'} icon={<ClipboardList size={19}/>} tone="indigo" note="Orders in progress"/>
-      <KpiCard title="Awaiting approval" value={canOrders ? summary.awaiting.toLocaleString() : '—'} icon={<PackageCheck size={19}/>} tone="amber" note="Pending approval"/>
-      <KpiCard title="Low-stock items" value={canItems ? summary.lowStock.toLocaleString() : '—'} icon={<AlertTriangle size={19}/>} tone="rose" note="At or below reorder level"/>
-      <KpiCard title="Stock value" value={canItems && canSupplierItems ? money(summary.stockValue) : '—'} icon={<DollarSign size={19}/>} tone="green" note={canSupplierItems ? 'Estimated from supplier prices' : 'Price access unavailable'}/>
-    </section>
-    <section className="dashboard-grid">
-      <article className="panel chart-panel"><div className="panel-heading"><div><h2>Orders by status</h2><p>Distribution across the orders you can read</p></div><span className="panel-icon"><ClipboardList size={17}/></span></div>
-        {summary.chart.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={summary.chart} margin={{ top: 10, right: 8, left: -18, bottom: 10 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)"/><XAxis dataKey="status" tick={{ fontSize: 10, fill: 'var(--muted)' }} axisLine={false} tickLine={false} interval={0} angle={-12} textAnchor="end" height={58}/><YAxis allowDecimals={false} tick={{ fontSize: 10, fill: 'var(--muted)' }} axisLine={false} tickLine={false}/><Tooltip contentStyle={{ borderRadius: 12, borderColor: 'var(--line)', fontSize: 12 }}/><Bar dataKey="count" name="Orders" radius={[6, 6, 0, 0]}>{summary.chart.map((entry) => <Cell key={entry.status} fill={entry.fill}/>)}</Bar></BarChart></ResponsiveContainer></div> : <EmptyState title="No order data yet" message={canOrders ? 'Orders will appear here when they are created.' : 'You do not have access to purchase orders.'}/>}</article>
-      <article className="panel capacity-panel"><div className="panel-heading"><div><h2>Items near capacity</h2><p>Stock at or above 80% of capacity</p></div><span className="panel-icon panel-icon-amber"><Boxes size={17}/></span></div>
-        {!canItems ? <EmptyState title="Item access unavailable" message="Your role does not have permission to read items."/> : capacities.length === 0 ? <EmptyState title="Capacity looks good" message="No readable items are near their configured capacity."/> : <div className="capacity-list">{capacities.map((item) => {
-          const percent = Math.round(item.pct); const tone = percent >= 100 ? 'capacity-danger' : 'capacity-warning';
-          return <div className="capacity-row" key={String(item.item_id)}><div className="capacity-row-top"><span className="capacity-name">{formatCell(item.name)}</span><span className={`capacity-percent ${tone}`}>{percent}%</span></div><div className="capacity-meter"><span className={tone} style={{ width: `${Math.min(percent, 100)}%` }}/></div><div className="capacity-meta"><span>Stock {formatCell(item.stock_qty)}</span><span>Capacity {formatCell(item.capacity)}</span></div></div>;
-        })}</div>}
-      </article>
-    </section>
-    <div className="dashboard-footnote"><ArrowUpRight size={14}/> Summary values reflect records visible to your role.</div>
+function FilterBar({ filters, setFilters, canSupplier, canCategory }: { filters: QueryFilters; setFilters: (v: QueryFilters) => void; canSupplier: boolean; canCategory: boolean }) {
+  const suppliers = useQuery({ queryKey: ['lookup', 'suppliers'], queryFn: () => getLookup('suppliers'), enabled: canSupplier, staleTime: 30_000 });
+  const categories = useQuery({ queryKey: ['lookup', 'categories'], queryFn: () => getLookup('categories'), enabled: canCategory, staleTime: 30_000 });
+  const preset = (days: number) => { const end = new Date(); const start = new Date(); start.setDate(start.getDate() - days + 1); setFilters({ ...filters, from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) }); };
+  return <div className="dashboard-filters" aria-label="Dashboard filters">
+    <div className="filter-presets"><button onClick={() => preset(1)}>Today</button><button onClick={() => preset(7)}>7 days</button><button onClick={() => preset(30)}>30 days</button><button onClick={() => { const d = new Date(); setFilters({ ...filters, from: new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10), to: d.toISOString().slice(0, 10) }); }}>This month</button><button onClick={() => { const d = new Date(); const q = Math.floor(d.getMonth() / 3) * 3; setFilters({ ...filters, from: new Date(d.getFullYear(), q, 1).toISOString().slice(0, 10), to: d.toISOString().slice(0, 10) }); }}>This quarter</button></div>
+    <label className="filter-date">From<input type="date" value={filters.from ?? ''} onChange={e => setFilters({ ...filters, from: e.target.value || undefined })}/></label><label className="filter-date">To<input type="date" value={filters.to ?? ''} onChange={e => setFilters({ ...filters, to: e.target.value || undefined })}/></label>
+    {canSupplier && <label className="filter-date">Supplier<select value={filters.supplier_id ?? ''} onChange={e => setFilters({ ...filters, supplier_id: e.target.value || undefined })}><option value="">All suppliers</option>{(suppliers.data ?? []).map(x => <option value={x.id} key={x.id}>{x.label}</option>)}</select></label>}
+    {canCategory && <label className="filter-date">Category<select value={filters.category_id ?? ''} onChange={e => setFilters({ ...filters, category_id: e.target.value || undefined })}><option value="">All categories</option>{(categories.data ?? []).map(x => <option value={x.id} key={x.id}>{x.label}</option>)}</select></label>}
+    <button className="dashboard-reset" onClick={() => setFilters({})}>Reset</button>
   </div>;
 }
 
-function PageHeader({ title, eyebrow, description }: { title: string; eyebrow: string; description?: string }) {
-  return <header className="page-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1>{description && <p>{description}</p>}</div></header>;
+function DataPanel({ title, subtitle, icon, query, children, className = '' }: { title: string; subtitle?: string; icon?: React.ReactNode; query: { isLoading: boolean; error: Error | null; refetch: () => unknown }; children: React.ReactNode; className?: string }) {
+  return <section className={`panel dashboard-DataPanel ${className}`}><div className="panel-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{icon && <span className="panel-icon">{icon}</span>}</div>
+    {query.isLoading ? <div className="DataPanel-skeleton" aria-label={`Loading ${title}`}><i/><i/><i/></div> : query.error ? <div className="DataPanel-error" role="alert"><AlertTriangle size={17}/><span>{query.error.message}</span><button onClick={() => void query.refetch()}>Retry</button></div> : children}</section>;
 }
 
-function KpiCard({ title, value, icon, tone, note }: { title: string; value: string; icon: ReactNode; tone: string; note: string }) {
-  return <article className="panel kpi-card"><div className={`kpi-icon tone-${tone}`}>{icon}</div><span className="kpi-title">{title}</span><strong className="kpi-value">{value}</strong><span className="kpi-note">{note}</span></article>;
+function KpiCard({ title, amount, prior, icon, badUp = false, to }: { title: string; amount: unknown; prior?: unknown; icon: React.ReactNode; badUp?: boolean; to: string }) {
+  const current = value(amount); const old = value(prior); const change = old ? ((current - old) / Math.abs(old)) * 100 : 0; const positive = badUp ? change < 0 : change > 0;
+  return <Link to={to} className="panel dashboard-kpi"><span className="kpi-icon tone-indigo">{icon}</span><span className="kpi-title">{title}</span><strong className="kpi-value">{title.includes('Spend') || title === 'Stock value' ? money(current) : `${current.toLocaleString()}${title === 'Fill rate' ? '%' : ''}`}</strong><span className={`kpi-trend ${positive ? 'trend-good' : change ? 'trend-bad' : ''}`}>{change > 0 ? <ArrowUpRight size={14}/> : <ArrowDownRight size={14}/>} {old ? `${Math.abs(change).toFixed(1)}% vs previous` : 'No previous period'}</span></Link>;
 }
+
+export function DashboardPage() {
+  const { user, role, metadata } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [updated, setUpdated] = useState(new Date());
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [settings, setSettings] = useState(false);
+  const [hiddenAlerts, setHiddenAlerts] = useState<string[]>([]);
+  const [compact, setCompact] = useState(() => localStorage.getItem('dashboard-density') === 'compact');
+  const [compare, setCompare] = useState(() => localStorage.getItem('dashboard-compare') !== 'false');
+  const [theme, setTheme] = useState(() => localStorage.getItem('dashboard-theme') || (localStorage.getItem('warehouse.dark') === 'true' ? 'dark' : 'light'));
+  useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark'); document.documentElement.classList.toggle('glass-dashboard', theme === 'glass'); localStorage.setItem('dashboard-theme', theme); }, [theme]);
+  const canPO = usePerm('purchase_orders', 'r'); const canLines = usePerm('purchase_order_items', 'r');
+  const canItems = usePerm('items', 'r'); const canReceipts = usePerm('goods_receipts', 'r');
+  const canSuppliers = usePerm('suppliers', 'r'); const canCategories = usePerm('categories', 'r');
+  const canCreatePO = usePerm('purchase_orders', 'c'); const canCreateReceipt = usePerm('goods_receipts', 'c');
+  const canCreateItem = usePerm('items', 'c'); const canCreateSupplier = usePerm('suppliers', 'c');
+  const filters = useMemo<QueryFilters>(() => ({ from: params.get('from') || undefined, to: params.get('to') || undefined, supplier_id: params.get('supplier_id') || undefined, category_id: params.get('category_id') || undefined }), [params]);
+  const setFilters = (next: QueryFilters) => { const q = new URLSearchParams(); Object.entries(next).forEach(([k, v]) => { if (v) q.set(k, v); }); setParams(q, { replace: true }); };
+  const queryString = useMemo(() => { const q = new URLSearchParams(); Object.entries(filters).forEach(([k, v]) => { if (v) q.set(k, v); }); return q.toString(); }, [filters]);
+  const endpoint = (p: string) => `/dashboard/${p}${queryString ? `?${queryString}` : ''}`;
+  const summary = useQuery({ queryKey: ['dashboard', 'summary', queryString], queryFn: () => request<Dict>(endpoint('summary')), enabled: Boolean(metadata), staleTime: 30_000 });
+  const alerts = useQuery({ queryKey: ['dashboard', 'alerts', queryString], queryFn: () => request<Dict[]>(endpoint('alerts')), enabled: Boolean(metadata), staleTime: 30_000 });
+  const status = useQuery({ queryKey: ['dashboard', 'status', queryString], queryFn: () => request<Dict[]>(endpoint('orders-by-status')), enabled: canPO && canLines, staleTime: 30_000 });
+  const trend = useQuery({ queryKey: ['dashboard', 'trend', queryString], queryFn: () => request<Dict[]>(`${endpoint('spend-trend')}${queryString ? '&' : '?'}months=6`), enabled: canPO && canLines, staleTime: 30_000 });
+  const supplierSpend = useQuery({ queryKey: ['dashboard', 'supplier-spend', queryString], queryFn: () => request<Dict[]>(endpoint('spend-by-supplier')), enabled: canPO && canLines && canSuppliers, staleTime: 30_000 });
+  const categorySpend = useQuery({ queryKey: ['dashboard', 'category-spend', queryString], queryFn: () => request<Dict[]>(endpoint('spend-by-category')), enabled: canPO && canLines && canItems && canCategories, staleTime: 30_000 });
+  const stockCategory = useQuery({ queryKey: ['dashboard', 'stock-category', queryString], queryFn: () => request<Dict[]>(endpoint('stock-by-category')), enabled: canItems && canCategories, staleTime: 30_000 });
+  const lowStock = useQuery({ queryKey: ['dashboard', 'low-stock', queryString], queryFn: () => request<Dict[]>(endpoint('low-stock')), enabled: canItems, staleTime: 30_000 });
+  const capacity = useQuery({ queryKey: ['dashboard', 'capacity', queryString], queryFn: () => request<Dict[]>(endpoint('near-capacity')), enabled: canItems, staleTime: 30_000 });
+  const recentOrders = useQuery({ queryKey: ['dashboard', 'recent-orders', queryString], queryFn: () => request<Dict[]>(endpoint('recent-orders')), enabled: canPO && canLines && canReceipts, staleTime: 30_000 });
+  const recentReceipts = useQuery({ queryKey: ['dashboard', 'recent-receipts', queryString], queryFn: () => request<Dict[]>(endpoint('recent-receipts')), enabled: canReceipts && canItems && canPO, staleTime: 30_000 });
+  const performance = useQuery({ queryKey: ['dashboard', 'performance', queryString], queryFn: () => request<Dict[]>(endpoint('supplier-performance')), enabled: canSuppliers && canPO && canLines && canReceipts, staleTime: 30_000 });
+  const queries = [summary, alerts, status, trend, supplierSpend, categorySpend, stockCategory, lowStock, capacity, recentOrders, recentReceipts, performance];
+  useEffect(() => { if (!autoRefresh) return; const timer = window.setInterval(() => { queries.forEach(q => void q.refetch()); setUpdated(new Date()); }, 60_000); return () => window.clearInterval(timer); }, [autoRefresh, queryString]);
+  const doRefresh = () => { queries.forEach(q => void q.refetch()); setUpdated(new Date()); };
+  const data = summary.data ?? {}; const previous = data.previous_period ?? {};
+  const displayedAlerts = (alerts.data ?? []).filter(a => !hiddenAlerts.includes(a.text));
+  return <div className={`page-stack dashboard-page ${compact ? 'dashboard-compact' : ''}`}>
+    <header className="page-header dashboard-header"><div><span className="eyebrow">WAREHOUSE OVERVIEW</span><h1>Dashboard</h1><p>A current view of purchasing activity and warehouse inventory.</p><small>Good day, {user || 'there'} · {role}</small></div><div className="dashboard-header-actions"><span>Updated {updated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><label className="auto-refresh"><input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)}/> Auto refresh</label><button className="button button-secondary" onClick={doRefresh}><RefreshCw size={16}/> Refresh</button><button className="button button-secondary" onClick={() => setSettings(true)}><Settings2 size={16}/> Customize</button><button className="button button-secondary" onClick={() => window.print()}>Print</button></div></header>
+    <FilterBar filters={filters} setFilters={setFilters} canSupplier={canSuppliers} canCategory={canCategories}/>
+    <AlertStrip alerts={displayedAlerts} dismiss={text => setHiddenAlerts([...hiddenAlerts, text])}/>
+    <div className="kpi-grid dashboard-kpis">{[
+      ['Open orders','open_orders',<ShoppingCart size={18}/>,false,'/purchase_orders?status=Ordered'],['Awaiting approval','awaiting_approval',<Clock3 size={18}/>,false,'/purchase_orders?status=Draft'],['Overdue orders','overdue_orders',<AlertTriangle size={18}/>,true,'/purchase_orders?status=Ordered'],['Spend this month','spend_this_month',<DollarSign size={18}/>,true,'/purchase_orders'],['Low-stock items','low_stock_count',<Boxes size={18}/>,true,'/items'],['Stock value','stock_value',<Package size={18}/>,false,'/items'],['Receipts this month','receipts_this_month',<Truck size={18}/>,false,'/goods_receipts'],['Fill rate','fill_rate_percent',<PackageCheck size={18}/>,false,'/purchase_orders']
+    ].filter(([, key]) => (data as Dict)[key as string] !== undefined).map(([title,key,icon,bad,to]) => { const amount = key === 'receipts_this_month' ? (data.receipts_this_month as Dict)?.count : (data as Dict)[key as string]; const old = compare ? (key === 'receipts_this_month' ? (previous.receipts_this_month as Dict)?.count : previous[key as string]) : undefined; const drill = new URL(String(to), window.location.origin); new URLSearchParams(queryString).forEach((v,k) => drill.searchParams.set(k,v)); return <KpiCard key={String(key)} title={String(title)} amount={amount} prior={old} icon={icon as React.ReactNode} badUp={Boolean(bad)} to={`${drill.pathname}${drill.search}`}/>; })}</div>
+    <div className="dashboard-grid dashboard-charts">
+      {canPO && canLines && <DataPanel title="Spend trend" subtitle="Monthly purchasing spend and order count" icon={<Activity size={17}/>} query={trend}><TrendChart rows={trend.data ?? []}/></DataPanel>}
+      {canPO && canLines && <DataPanel title="Orders by status" subtitle="Select a segment to view matching orders" icon={<ShoppingCart size={17}/>} query={status}><StatusDonut rows={status.data ?? []} onSelect={statusName => { const q = new URLSearchParams(queryString); q.set('status', statusName); window.location.href = `/purchase_orders?${q}`; }}/></DataPanel>}
+      {canPO && canLines && canSuppliers && <DataPanel title="Top suppliers by spend" subtitle="Highest purchasing spend" query={supplierSpend}><BarList rows={supplierSpend.data ?? []} name="supplier" data="spend" format={money}/></DataPanel>}
+      {canPO && canLines && canItems && canCategories && <DataPanel title="Spend by category" query={categorySpend}>{(categorySpend.data ?? []).length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={categorySpend.data} dataKey="spend" nameKey="category" outerRadius={85} label>{categorySpend.data!.map((_, i) => <Cell key={i} fill={color[i % color.length]}/>)}</Pie><Tooltip formatter={v => money(v)}/></PieChart></ResponsiveContainer></div> : <EmptyState title="No category spend" message="Category spend will appear when orders have lines."/>}</DataPanel>}
+      {canItems && canCategories && <DataPanel title="Stock vs capacity by category" query={stockCategory}><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={stockCategory.data ?? []}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="category"/><YAxis/><Tooltip/><Bar dataKey="stock_qty" name="Stock" fill="#4f46e5"/><Bar dataKey="capacity" name="Capacity" fill="#f5b83d"/></BarChart></ResponsiveContainer></div></DataPanel>}
+    </div>
+    {canItems && <div className="dashboard-grid"><DataPanel title="Low stock" subtitle="At or below the reorder level" icon={<AlertTriangle size={17}/>} query={lowStock}><InventoryTable rows={lowStock.data ?? []} low/>{canCreatePO && <Link className="dashboard-link" to="/purchase_orders?new=1">Create reorder <ArrowUpRight size={15}/></Link>}</DataPanel><DataPanel title="Near capacity" subtitle="Stock at or above 80% of capacity" icon={<Boxes size={17}/>} query={capacity}><InventoryTable rows={capacity.data ?? []}/></DataPanel></div>}
+    <div className="dashboard-grid"><DataPanel title="Recent orders" subtitle="Latest purchase order activity" icon={<ShoppingCart size={17}/>} query={recentOrders}>{(recentOrders.data ?? []).length ? <div className="activity-list">{recentOrders.data!.map(o => <Link to={`/purchase_orders/${o.po_id}`} key={o.po_id}><span><b>{o.supplier}</b><small>{o.order_date}</small></span><span className="status-pill" style={{ background: `${statusColor[o.status] ?? '#64748b'}20`, color: statusColor[o.status] }}>{o.status}</span><span className="mini-progress"><i style={{ width: `${Math.min(value(o.progress_percent),100)}%` }}/></span></Link>)}</div> : <EmptyState title="No recent orders" message="New orders will appear here."/>}</DataPanel><DataPanel title="Recent receipts" subtitle="Latest goods received" icon={<Truck size={17}/>} query={recentReceipts}>{(recentReceipts.data ?? []).length ? <div className="activity-list">{recentReceipts.data!.map(r => <Link to={`/goods_receipts`} key={r.receipt_id}><span><b>{r.item}</b><small>{r.received_by} · {r.receipt_date}</small></span><span className="receipt-qty">+{r.qty}</span></Link>)}</div> : <EmptyState title="No recent receipts" message="Goods receipts will appear here."/>}</DataPanel></div>
+    {canSuppliers && canPO && canLines && canReceipts && <DataPanel title="Supplier performance" subtitle="Delivery and fulfillment metrics" icon={<Truck size={17}/>} query={performance}><div className="table-scroll"><table className="dashboard-table"><thead><tr><th>Supplier</th><th>Orders</th><th>On time</th><th>Avg delay</th><th>Fill rate</th></tr></thead><tbody>{(performance.data ?? []).map(row => <tr key={row.supplier}><td>{row.supplier}</td><td>{row.orders}</td><td><MetricBadge value={row.on_time_percent}/></td><td>{row.avg_delay_days} days</td><td><MetricBadge value={row.fill_rate_percent}/></td></tr>)}</tbody></table>{!(performance.data ?? []).length && <EmptyState title="No supplier metrics" message="Supplier results will appear as orders are received."/>}</div></DataPanel>}
+    <div className="quick-actions">{canCreatePO && <Link to="/purchase_orders?new=1"><ShoppingCart size={16}/> New purchase order</Link>}{canCreateReceipt && <Link to="/goods_receipts?new=1"><Truck size={16}/> Record goods receipt</Link>}{canCreateItem && <Link to="/items?new=1"><Boxes size={16}/> Add item</Link>}{canCreateSupplier && <Link to="/suppliers?new=1"><Package size={16}/> Add supplier</Link>}</div>
+    {settings && <div className="settings-backdrop" role="presentation" onClick={() => setSettings(false)}><aside className="settings-drawer" role="dialog" aria-modal="true" aria-label="Customize dashboard" onClick={e => e.stopPropagation()}><button className="settings-close" onClick={() => setSettings(false)}><X/></button><h2>Customize dashboard</h2><label><input type="checkbox" checked={compact} onChange={e => { setCompact(e.target.checked); localStorage.setItem('dashboard-density', e.target.checked ? 'compact' : 'comfortable'); }}/> Compact density</label><label><input type="checkbox" checked={compare} onChange={e => { setCompare(e.target.checked); localStorage.setItem('dashboard-compare', String(e.target.checked)); }}/> Compare with previous period</label><label className="settings-theme">Theme<select value={theme} onChange={e => setTheme(e.target.value)}><option value="light">Modern light</option><option value="dark">Modern dark</option><option value="glass">Glass</option></select></label><p>Widget visibility follows the permissions assigned to your role.</p><button className="button button-secondary" onClick={() => window.print()}>Print dashboard</button></aside></div>}
+  </div>;
+}
+
+function TrendChart({ rows }: { rows: Dict[] }) {
+  return rows.length ? <div className="chart-wrap" role="img" aria-label="Monthly spend and purchase order count"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={rows}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="month"/><YAxis yAxisId="left"/><YAxis yAxisId="right" orientation="right"/><Tooltip formatter={(v, name) => name === 'Spend' ? money(v) : v}/><Bar yAxisId="left" dataKey="spend" name="Spend" fill="#c7d2fe" radius={[5,5,0,0]}/><Line yAxisId="right" dataKey="order_count" name="Orders" stroke="#4f46e5" strokeWidth={2}/></ComposedChart></ResponsiveContainer></div> : <EmptyState title="No spend data yet" message="Purchasing activity will appear here."/>;
+}
+
+function StatusDonut({ rows, onSelect }: { rows: Dict[]; onSelect: (status: string) => void }) {
+  return rows.length ? <div className="donut-layout" role="img" aria-label="Purchase orders grouped by status"><ResponsiveContainer width="55%" height={210}><PieChart><Pie data={rows} dataKey="count" nameKey="status" innerRadius={52} outerRadius={82} onClick={(entry: Dict) => onSelect(String(entry.status))}>{rows.map((entry, i) => <Cell key={entry.status} fill={statusColor[entry.status] ?? color[i % color.length]}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><ul className="chart-legend">{rows.map(x => <li key={x.status}><i style={{ background: statusColor[x.status] ?? '#64748b' }}/>{x.status}<b>{x.count}</b></li>)}</ul></div> : <EmptyState title="No orders yet" message="Create your first purchase order."/>;
+}
+
+function AlertStrip({ alerts, dismiss }: { alerts: Dict[]; dismiss: (text: string) => void }) {
+  if (!alerts.length) return null;
+  return <div className="alert-strip">{alerts.map(alert => <div className={`dashboard-alert alert-${alert.level}`} key={alert.text}><AlertTriangle size={17}/><Link to={alert.link}>{alert.text}</Link><button aria-label="Dismiss alert" onClick={() => dismiss(alert.text)}><X size={16}/></button></div>)}</div>;
+}
+
+function BarList({ rows, name, data, format = (v: unknown) => String(v) }: { rows: Dict[]; name: string; data: string; format?: (v: unknown) => string }) { return rows.length ? <div className="bar-list">{rows.map((row, i) => <div key={row[name]}><span>{row[name]}</span><div><i style={{ width: `${Math.max(3, value(row[data]) / Math.max(...rows.map(x => value(x[data])), 1) * 100)}%`, background: color[i % color.length] }}/></div><b>{format(row[data])}</b></div>)}</div> : <EmptyState title="No results" message="No data matches the current filters."/>; }
+function StockBar({ stock, capacity, shortage = false }: { stock: number; capacity: number; shortage?: boolean }) { const percent = capacity ? stock / capacity * 100 : 0; const deficit = shortage && stock < capacity ? (capacity - stock) / capacity * 100 : percent; return <div className="stock-meter" aria-label={`${Math.round(percent)} percent of capacity`}><i className={shortage ? 'stock-shortage' : percent >= 100 ? 'stock-full' : 'stock-warn'} style={{ width: `${Math.min(deficit,100)}%` }}/></div>; }
+function InventoryTable({ rows, low = false }: { rows: Dict[]; low?: boolean }) { return rows.length ? <div className="inventory-table">{rows.map(row => { const pct = row.capacity ? value(row.stock_qty) / value(row.capacity) * 100 : 0; return <div className="inventory-row" key={row.item_id}><span><b>{row.name}</b><small>{row.sku} · {row.stock_qty} / {row.capacity} units · reorder at {row.reorder_level}</small></span><StockBar stock={value(row.stock_qty)} capacity={low ? value(row.reorder_level) : value(row.capacity)} shortage={low}/><strong>{Math.round(pct)}%</strong></div>; })}</div> : <EmptyState title={low ? 'Stock levels look good' : 'Capacity looks good'} message="No items match this panel."/>; }
+function MetricBadge({ value: raw }: { value: unknown }) { const n = value(raw); return <span className={`metric-badge ${n >= 90 ? 'metric-good' : n >= 70 ? 'metric-warn' : 'metric-bad'}`}>{n}%</span>; }
